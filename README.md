@@ -51,8 +51,9 @@ Two roles, five backends, shared tools — here is the whole cast:
 |---|---|
 | **The orchestrator** | Your current Claude Code or Codex session. It plans specs, reviews diffs, runs the tests. It never types implementation code. |
 | **The stunt double** | The headless worker that executes specs. `STUNTMAN_WORKER` picks it: `claude` (default — headless Claude Code via a local proxy), `opencode` (DeepSeek/Groq/Ollama/Grok/Kimi + 75 providers), `codex` (OpenAI's CLI, your ChatGPT sub), `agy` (Google's Antigravity CLI, your Antigravity sub), `muse` (Meta's Muse Code CLI, your Meta sub). `STUNTMAN_MODEL` pins the model. |
-| **`bin/stunt`** | The worker wrapper. Two verbs — `stunt exec "<spec>"` and `stunt resume <id> "<feedback>"` — normalized to one JSON shape across all five backends. |
+| **`bin/stunt`** | The worker wrapper. Three verbs — `stunt exec "<spec>"`, `stunt resume <id> "<feedback>"` and `stunt scout "<brief>"` (read-only: Codex's read-only sandbox or agy's plan mode with a read-command allow-list; other backends refuse) — normalized to one JSON shape across all five backends. Every run is killed after `STUNTMAN_TIMEOUT` seconds (default 3600, `0` = no limit), always prints exactly one JSON line (a crash or empty output becomes `is_error: true`), rejects an unknown `STUNTMAN_WORKER`, and appends a line to `~/.stuntman/ledger.jsonl`. |
 | **`bin/floor` + `bin/floor-hook`** | Local agent board and lifecycle recorder; `bin/stunt` also emits worker events. |
+| **`bin/floor-tv`** | Stuntman TV: always-on-top retro TV of who needs you and who is working, all projects. `floor-tv on` / `floor-tv off` (`/floor tv on|off`). Python + Tk, macOS and Windows. |
 | **`bin/codex-window`** | Local Codex quota snapshot for relay decisions, including freshness and binding windows. |
 | **`bin/window`** | Zero-token probe of Claude's 5-hour/weekly usage window (what `/relay` reads). |
 | **`bin/usages`** | The cross-subscription usage board (what `/usages` reads; also feeds the status line). |
@@ -368,7 +369,7 @@ export STUNTMAN_WORKER_ORDER="agy=gemini-3.8-flash-high opencode=opencode/big-pi
 ```
 
 The list is read by the `/delegate` skill, not by `bin/stunt`; each call still
-runs one backend.
+runs one backend. `bin/stunt` itself rejects a backend name it does not know.
 
 Route A's worker is a full headless Claude Code (same tools and agentic loop
 as the orchestrator). Route B trades that harness fidelity for zero proxy
@@ -584,7 +585,7 @@ muse      n/a — Muse Code exposes no usage in its CLI event stream or state
 - **Claude** comes from the same zero-token OAuth probe `/relay` uses.
 - **Codex** comes from the rate-limit snapshots its own CLI writes to
   `~/.codex/sessions/` — free to read, as fresh as your last codex run, and a
-  window whose reset already passed is honestly reported as ~0%.
+  window whose reset already passed is reported as unknown (?), not 0%.
 - **DeepSeek** is the live balance API behind your opencode key.
 - **agy / muse** genuinely expose nothing locally, so they say so — no fake
   numbers.

@@ -76,13 +76,28 @@ Sending a prompt runs work in that session and consumes its normal capacity.
 Only send the text and target the user authorized. The server binds to
 127.0.0.1 and validates origin, host, and a per-run token for sending.
 
+## TV
+
+`/floor tv on` opens the Stuntman TV: a small always-on-top retro TV that
+lists, across all projects, who needs you (oldest first, with how long they
+have waited) and who is working. Run:
+
+    "$STUNTMAN_ROOT/bin/floor-tv" on
+
+`/floor tv off` closes it (`"$STUNTMAN_ROOT/bin/floor-tv" off`). On Windows,
+prefix the command with `python`. It reads `floor --json` every 3 seconds, so
+it uses no model calls and does not need the board server. Drag it to move it;
+right-click closes it. It needs Python with Tk (python.org and Homebrew
+Pythons include it). Report the command's one-line output to the user.
+
 ## States and limits
 
 - Prompt submitted → thinking; tool started → running; overlapping tools stay
   running until all finish; turn stopped → done.
 - Permission requests and question tools → needs input. Claude's standalone
   Notification hook can also report permission/idle prompts.
-- Worker failure → failed; ended session → ended briefly, then removed.
+- Worker failure → failed; ended session → ended. Every state except `ended`
+  leaves after 6 hours without events (`ended` after 2 minutes).
 - A busy agent silent for five minutes → silent. It may still be working.
 - The event log in `~/.stuntman/floor/events.jsonl` rotates near 5 MB. Writes
   use a short lock and fail open if the log is unavailable or contended.

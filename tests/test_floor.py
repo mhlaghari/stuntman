@@ -85,6 +85,24 @@ class FloorTests(unittest.TestCase):
         self.assertEqual(floor.session_by_sid('parent')['state'],'needs_input')
         self.assertEqual(floor.session_by_sid('job')['state'],'failed')
 
+    def test_silent_sessions_of_any_state_expire(self):
+        now = time.time()
+        sessions = [('old-needs', 'PermissionRequest', now - 7*3600),
+                    ('old-run', 'PreToolUse', now - 7*3600),
+                    ('fresh-needs', 'PermissionRequest', now - 3600),
+                    ('stale-run', 'PreToolUse', now - 600)]
+        timestamps = [timestamp for sid, event, timestamp in sessions for _ in range(2)]
+        with patch.object(time, 'time', side_effect=timestamps):
+            self.write([{'sid':sid, 'host':'claude', 'evt':event}
+                        for sid, last_event, timestamp in sessions
+                        for event in ('SessionStart', last_event)])
+        states = {agent['sid']:agent['state']
+                  for room in floor.reduce_state()['rooms'] for agent in room['agents']}
+        self.assertNotIn('old-needs', states)
+        self.assertNotIn('old-run', states)
+        self.assertEqual(states['fresh-needs'], 'needs_input')
+        self.assertEqual(states['stale-run'], 'ghost')
+
     def test_both_transcripts_exclude_reasoning_and_tool_results(self):
         path = self.directory / 'transcript.jsonl'
         entries = [

@@ -30,6 +30,14 @@ const DAY_S = 86_400
 const COIN = '#FFD23F'
 const INK = { ok: '#06D6A0', warn: COIN, full: '#FF4D2E', off: '#8C8579' } as const
 
+// Find Stuntman's `usages`: $STUNTMAN_USAGES, the newest installed plugin bundle, PATH, then ~/.local/bin.
+const FIND_USAGES = [
+  'for u in "$STUNTMAN_USAGES" $(ls -td "$HOME"/.claude/plugins/cache/stuntman/stuntman/*/bin/usages 2>/dev/null) "$(command -v usages)" "$HOME/.local/bin/usages"; do',
+  '  [ -n "$u" ] && [ -x "$u" ] && exec "$u" --json',
+  'done',
+  "echo '{\"__missing__\":true}'",
+].join('\n')
+
 const meters = atom({ plugin: 'worker-meter', key: 'meters' } as const, [])
 const session = atom({ plugin: 'worker-meter', key: 'session' } as const, null)
 const isDashOpen = atom({ plugin: 'worker-meter', key: 'isDashOpen' } as const, false)
@@ -54,14 +62,15 @@ const toMeter = (name: string, b: Backend): Meter => {
     return { name, level, readings: [], note: `$${b.balance}` }
   }
 
-  // A window whose reset time passed since the snapshot is back to 0%.
+  // A window whose reset passed since the snapshot is unknown, not 0%: drop its bar.
+  const expired = Boolean(b.five_hour_expired || b.weekly_expired)
   const readings = [
-    { label: '5h', pct: b.five_hour_expired ? 0 : b.five_hour_pct },
-    { label: '7d', pct: b.weekly_expired ? 0 : (b.seven_day_pct ?? b.weekly_pct) },
+    { label: '5h', pct: b.five_hour_expired ? undefined : b.five_hour_pct },
+    { label: '7d', pct: b.weekly_expired ? undefined : (b.seven_day_pct ?? b.weekly_pct) },
   ].filter((r): r is Reading => typeof r.pct === 'number')
 
   if (readings.length === 0) {
-    return { name, level: 'off', readings, note: 'n/a' }
+    return { name, level: 'off', readings, note: expired ? 'reset, unknown' : 'n/a' }
   }
 
   const age = b.snapshot_age_s ?? 0
@@ -70,7 +79,7 @@ const toMeter = (name: string, b: Backend): Meter => {
     name,
     level: b.blocked ? 'full' : levelOf(Math.max(...readings.map(r => r.pct))),
     readings,
-    note: b.blocked ? 'BLOCKED' : age > DAY_S ? `(${Math.floor(age / DAY_S)}d old)` : '',
+    note: b.blocked ? 'BLOCKED' : age > DAY_S ? `(${Math.floor(age / DAY_S)}d old)` : expired ? 'reset, unknown' : '',
   }
 }
 
@@ -134,9 +143,14 @@ const refresh = async ($: EngineInterface) => {
 
     fetchedAt = now
 
-    const home = await $.env.get('HOME')
-    const { stdout } = await $.process.run([`${home}/.local/bin/usages`, '--json'])
-    const board = JSON.parse(stdout) as Record<string, Backend>
+    const { stdout } = await $.process.run(['/bin/sh', '-c', FIND_USAGES])
+    const board = JSON.parse(stdout) as Record<string, Backend> & { __missing__?: boolean }
+    if (board.__missing__) {
+      await update($, meters, () => [
+        { name: 'stuntman', level: 'off', readings: [], note: 'usages not found' },
+      ])
+      return
+    }
     const next = Object.entries(board).map(([name, b]) => toMeter(name, b))
     await update($, meters, () => next)
   } catch (error) {

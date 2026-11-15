@@ -201,29 +201,77 @@ class CompatibilityTests(unittest.TestCase):
         self.assertTrue(result['blocked'])
         self.assertIsNone(result['windows'][0]['resets_at'])
 
+    def usages_tools(self, home):
+        # A copy beside fake `window` and real `codex-window`, so no live probe
+        # runs and Codex is read from this test's HOME.
+        tools = self.project / 'tools'
+        tools.mkdir()
+        for name in ('usages', 'codex-window'):
+            (tools / name).write_bytes((ROOT / f'bin/{name}').read_bytes())
+            (tools / name).chmod(0o755)
+        (tools / 'window').write_text('#!/bin/sh\necho "{}"\n')
+        (tools / 'window').chmod(0o755)
+        env = self.env | {'HOME': str(home)}
+        env.pop('CODEX_HOME', None)
+        return tools, env
+
     def test_usages_reports_codex_plan_without_weekly_window(self):
         home = self.project / 'home'
         sessions = home / '.codex/sessions/2026/10/08'
         sessions.mkdir(parents=True)
         snapshot = {'timestamp': datetime.now(timezone.utc).isoformat(),
-                    'payload': {'rate_limits': {'plan_type': 'prolite', 'secondary': None,
+                    'type': 'event_msg',
+                    'payload': {'type': 'token_count',
+                                'rate_limits': {'plan_type': 'prolite', 'secondary': None,
                                                 'primary': {'used_percent': 12.0,
                                                             'resets_at': int(time.time()) + 3600}}}}
         (sessions / 'rollout-test.jsonl').write_text(json.dumps(snapshot) + '\n')
-        # A copy beside a fake `window`, so no live Claude probe runs.
-        tools = self.project / 'tools'
-        tools.mkdir()
-        (tools / 'usages').write_bytes((ROOT / 'bin/usages').read_bytes())
-        (tools / 'usages').chmod(0o755)
-        (tools / 'window').write_text('#!/bin/sh\necho "{}"\n')
-        (tools / 'window').chmod(0o755)
-        env = self.env | {'HOME': str(home)}
+        tools, env = self.usages_tools(home)
         board = run(tools / 'usages', env=env)
         self.assertNotIn('Traceback', board.stdout + board.stderr)
         self.assertIn('wk n/a', board.stdout)
         self.assertIn('muse      n/a', board.stdout)
         line = run(tools / 'usages', '--statusline', env=env)
         self.assertEqual(line.stdout.strip(), 'CX 12%/5h')
+
+    def test_usages_shows_unknown_after_a_reset(self):
+        home = self.project / 'home'
+        sessions = home / '.codex/sessions/2026/10/08'
+        sessions.mkdir(parents=True)
+        snapshot = {'timestamp': datetime.now(timezone.utc).isoformat(),
+                    'type': 'event_msg',
+                    'payload': {'type': 'token_count',
+                                'rate_limits': {'plan_type': 'prolite', 'secondary': None,
+                                                'primary': {'used_percent': 80.0,
+                                                            'resets_at': int(time.time()) - 60}}}}
+        (sessions / 'rollout-test.jsonl').write_text(json.dumps(snapshot) + '\n')
+        tools, env = self.usages_tools(home)
+        board = run(tools / 'usages', env=env)
+        self.assertIn('usage unknown', board.stdout)
+        self.assertNotIn('~0%', board.stdout)
+        line = run(tools / 'usages', '--statusline', env=env)
+        self.assertEqual(line.stdout.strip(), 'CX ?/5h')
+
+    def test_usages_finds_snapshot_in_an_older_file(self):
+        home = self.project / 'home'
+        sessions = home / '.codex/sessions/2026/10/08'
+        sessions.mkdir(parents=True)
+        newer = sessions / 'rollout-newer.jsonl'
+        older = sessions / 'rollout-older.jsonl'
+        newer.write_text(json.dumps({'type': 'session_meta'}) + '\n')
+        snapshot = {'timestamp': datetime.now(timezone.utc).isoformat(),
+                    'type': 'event_msg',
+                    'payload': {'type': 'token_count',
+                                'rate_limits': {'plan_type': 'prolite', 'secondary': None,
+                                                'primary': {'used_percent': 33.0,
+                                                            'resets_at': int(time.time()) + 3600}}}}
+        older.write_text(json.dumps(snapshot) + '\n')
+        base = time.time()
+        os.utime(older, (base - 100, base - 100))
+        os.utime(newer, (base, base))
+        tools, env = self.usages_tools(home)
+        line = run(tools / 'usages', '--statusline', env=env)
+        self.assertEqual(line.stdout.strip(), 'CX 33%/5h')
 
     def test_codex_installer_uses_plugin_cli_and_propagates_failure(self):
         fakebin = self.project / 'bin'
@@ -270,6 +318,12 @@ class CompatibilityTests(unittest.TestCase):
         payload['stop_hook_active'] = False
         (self.project / 'HANDOFF.md').write_text('Updated handoff\n')
         self.assertEqual(run('bash', '-c', command, env=env, input=json.dumps(payload)).stdout, '')
+
+    def test_manifest_versions_agree(self):
+        claude = json.loads((ROOT / '.claude-plugin/plugin.json').read_text())
+        codex = json.loads((ROOT / '.codex-plugin/plugin.json').read_text())
+        self.assertRegex(claude['version'], r'^\d+\.\d+\.\d+$')
+        self.assertEqual(codex['version'].split('+')[0], claude['version'])
 
     def test_hooks_ignore_non_scaffolded_projects(self):
         result = run(ROOT / 'hooks/handoff-guard.sh', input=json.dumps({'cwd': str(self.project)}))

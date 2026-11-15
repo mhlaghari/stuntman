@@ -1,5 +1,86 @@
 # HANDOFF
 
+## Review fixes + Stuntman TV (0.16.0) — 2026-11-15
+
+**What changed (released as 0.16.0; first numbered 0.14.1, then rebased onto
+the 0.15.x dispatch work pushed from Windows):**
+
+- Review: `docs/review-2026-11-15.md` — Fable, Astra and Argon reviewed
+  read-only; host verified every claim. Fixes 1-4 + floor expiry done below;
+  fixes 5 (Stop hook on deltas) and 6 (housekeeping) not done.
+- `bin/stunt` + new `bin/stuntman_guard.py` (agy, 2 feedback rounds): unknown
+  backend → exit 2 JSON; guard = `STUNTMAN_TIMEOUT` (default 3600, 0 = off,
+  kills the process group; `taskkill /T` on Windows), always one JSON line,
+  `~/.stuntman/ledger.jsonl`; `stunt scout` = `codex -s read-only` or
+  `agy --mode plan --settings <read allow-list>`, others refuse. Claude/agy
+  normalizers no longer crash on empty output. Floor wrap stays outermost.
+  New `tests/test_stunt.py` (10, fake CLIs). Delegate skill step 0 uses scout.
+- `bin/usages` reads Codex via `codex-window` (all files, `CODEX_HOME`); a
+  passed reset shows `?`, never `~0%`; `blocked` shown. worker-meter finds
+  `usages` via `$STUNTMAN_USAGES`, plugin cache, PATH, `~/.local/bin`, and
+  says "usages not found" (opencode, 1 round).
+- `bin/floor`: any non-ended session silent 6 h leaves the board (codex).
+- 0.16.0 manifests (worker-meter 0.1.1), manifest-agreement test,
+  `.github/workflows/test.yml` (offline suites on macos-latest) (opencode).
+
+**Verified:** Python 24+18+16+10 OK, JS 36+26, worker-meter 8/8. Live with
+real CLIs through the repo `bin/stunt`: agy exec ok, agy scout and codex scout
+both read `README.md` and answered right with no file changes, `codxe` → exit
+2, 3 ledger lines. Not verified: CI on GitHub (needs a push), Windows paths.
+
+**Stuntman TV (designed, not built):** owner wants an always-on retro TV
+showing who needs you / who is working across projects, shipped with
+stuntman, Mac + Windows. Mock in Garage Studio's "Dubai After Hours" look:
+https://claude.ai/artifact/AQFjikhHsatAFRErgZePKD (TV board). Proposed build:
+`bin/floor-tv` (Python + Tk, always on top, polls `floor --json` every 3 s —
+0.14 s per call), sprites pre-sliced to PNG (Tk has no webp), `/floor tv` /
+`/floor tv off`. Vexel-crew-under-windows idea parked (Mac-only, Vexel).
+Working Tk preview (throwaway, live floor data) shown on the owner's screen:
+`<session scratchpad>/tv_preview.py`. Learned: Tk 9.0.3 on macOS drops the
+title bar only via `wm attributes -stylemask ""` (overrideredirect and
+MacWindowStyle do not); `-transparent` works for the window but every widget
+paints black, so the TV must fill its rectangle (boxy CRT, no floating
+antenna/legs); place with `geometry()` before `deiconify()`.
+**Owner-approved size after two rounds ("too big", then "no skyline, small
+font"):** 280x176, no skyline, SF Mono/Menlo 8 pt bold (7 pt for chips), 4 rows
+max (needs-you first, oldest first; at least one working row), 22x24 sprites,
+failed-in-last-hour as a coral `✕N` in the header. Drag to move, right-click
+closes, starts bottom-right.
+
+**Stuntman TV built (same day):** owner ran `/floor tv on` → spec E
+(`<session scratchpad>/spec-E-tv.md`) delegated to agy (Gemini 3.8 Flash):
+`bin/floor-tv` (pure `layout()` + Tk `TV` class + `on`/`off` with
+`~/.stuntman/floor/tv.pid`, stderr to `tv.log`), dev-time
+`bin/make-tv-sprites` (Pillow) → `skills/floor/board/assets/tv-<skin>.gif`
+(330x24 strips, 15 frames: jump 0–4, riff 5–10, horns 11–14; GIF because
+macOS system Python has Tk 8.5, which cannot read PNG), 13 tests, SKILL
+`## TV`, README row, install.sh. Gate green first try; lead removed 3 nits
+(unused `re`, bad annotation, duplicate mkdir). Checked on screen with live
+data; `on` twice → "already on"; `off` kills it and removes the pid file.
+Worker cost: 148k in / 43k out (+2.2M cache read), $0.
+
+**Next step (on the Mac):** `/plugin marketplace update stuntman`, update
+stuntman to 0.16.0, then `/floor tv on`. Still pending from 2026-10-20:
+`/plugin install dispatch-band@stuntman` and the dispatcher check below.
+Then check the TV on Windows (`python bin/floor-tv on`).
+
+**Worker cost this session:** agy 378k in / 107k out (3 calls), opencode
+170k / 14k (3 calls, free model), codex 294k / 3k for a one-line floor
+change (Astra default, xhigh) — pin a cheaper Codex model for small units.
+Reviews: Fable 180k, Astra 118k.
+
+**Gotchas:**
+
+- `agy -p --mode plan` headless refuses every shell command. Pass
+  `--settings '{"permissions":{"allow":["command(cat)","command(grep)",…]}}'`.
+  The auto-mode classifier blocks `--dangerously-skip-permissions` for this.
+- `codex exec -o file` saves only the last message. Here that was Astra's
+  reply to this repo's Stop hook; the review was in the log.
+- The Stop hook fired twice in this no-code session (the `* 2` untracked
+  files) and once inside Astra's headless run. Review finding #7.
+- Earlier entry below says worker-meter runs `usages` from PATH. It doesn't:
+  it runs `~/.local/bin/usages`.
+
 ## Dispatch: one window prompts every project — 2026-10-20
 
 **What changed (0.15.0):**

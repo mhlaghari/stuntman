@@ -63,8 +63,10 @@ preserve user instructions and memory documents.
 criteria, and reviews; workers handle routine exploration, implementation, tests,
 and documentation. Add worker selection, bounded retries, approved fallback
 choices, and explicit escalation reasons within Stuntman's execution path.
-Lead-model implementation is reserved for exceptionally hard work. These runtime
-controls are not implemented by the current roster or instruction files.
+Lead-model implementation is reserved for exceptionally hard work. `bin/stunt`
+now enforces a per-run timeout, one JSON line per call, backend validation, a
+cost ledger and a read-only `scout` verb (2026-11-15). Worker selection, retry
+counts and escalation are still skill text, not runner code.
 
 Wiki maintenance is agent-driven. Markdown changes require Markdown-aware
 extraction and a rebuilt graph, not Graphify's code-only update. Full semantic
@@ -92,6 +94,8 @@ judgment + a surgical fix; **pick the cheapest worker that lands _close_**; veri
 
 ## Changelog
 - 2026-10-20 — `/dispatch`: one dispatcher session prompts each project's agent through new floor verbs (`who`, `send`, `wait`, `spawn`). Sending reuses the floor's tmux guard unchanged. New `dispatch-band` mod: pixel crab crew above the prompt and `@project` routing without a model call.
+- 2026-11-15 — 0.16.0: `bin/stunt` gains a guard (`bin/stuntman_guard.py`: timeout, always one JSON line, `~/.stuntman/ledger.jsonl`), backend validation and a read-only `scout` verb. `usages` reads Codex through `codex-window` and shows a passed reset as unknown, not 0% (principle 4). worker-meter finds `usages` on plugin installs. The floor drops any session silent for 6 h. Offline CI added. From the three-model review in `docs/review-2026-11-15.md`.
+- 2026-11-15 — 0.16.0, Stuntman TV: `bin/floor-tv on|off` (`/floor tv on|off`), an always-on-top 280x176 Tk window of who needs you (oldest first) and who is working, all projects, from `floor --json` every 3 s. No model calls, no board server, Python + Tk only (GIF sprite strips so Tk 8.5 works). macOS and Windows.
 - 2026-10-08 — `/delegate` gains an optional read-only scout step, a quota probe, wait-don't-poll, gate-then-look review, a worker loop cap and a 10-line reply cap. These are the 2026-09-17 delegation-economics fixes, now written into the skill. New `STUNTMAN_WORKER_ORDER` lists several workers so `/delegate` spreads work across them and tries the next worker before the host takes over. It is read by the skill only; no runner code changed.
 - 2026-10-07 — Scaffold adds a write-once reply-style block (plain, short answers) and makes `HANDOFF.md` / `STATUS.md` bounded snapshots (80 / 120 lines, older entries archived). The `SPEC.md` stub gains Commands, Boundaries (always / ask first / never) and Success criteria, and the `HANDOFF.md` stub gains Verified — structure borrowed from `spec-driven-development` and `context-engineering` in addyosmani/agent-skills. Existing contract blocks and docs are not migrated.
 - 2026-09-16 — Planned execution policy confirmed as a three-tier ladder (leads → free workers → paid second-best); `/harness` planned as a local-worker, full-autonomy profile of the same engine. Scaffold now drafts a README for README-less projects. Harness experiment recorded under `experiments/harness/`.

@@ -80,7 +80,8 @@ test('the band draws one meter per worker, colored by its worst window', async (
   const { calls } = await start($, on, JSON.stringify(BOARD))
   const ui = await $.ui.mount(BAND)
 
-  expect(calls).toEqual([['/home/me/.local/bin/usages', '--json']])
+  expect(calls[0][0]).toBe('/bin/sh')
+  expect(calls[0][1]).toBe('-c')
 
   const claude = await ui.find({ type: 'Text', text: '7d' })
   expect(claude?.text).toBe('██████░░ 75% 5h · 91% 7d')
@@ -94,12 +95,28 @@ test('the band draws one meter per worker, colored by its worst window', async (
   expect((await ui.find({ type: 'Text', text: 'n/a' }))?.props.color).toBe('#8C8579')
 })
 
-test('an expired window reads 0% and an old snapshot says so', async ($, on) => {
-  const codex = { ...BOARD.codex, five_hour_expired: true, snapshot_age_s: 3 * 86_400 }
+test('an expired window is unknown, not 0%', async ($, on) => {
+  const codex = { ...BOARD.codex, five_hour_expired: true, weekly_pct: null }
   await start($, on, JSON.stringify({ codex }))
   const ui = await $.ui.mount(BAND)
 
-  expect((await ui.find({ type: 'Text', text: '5h' }))?.text).toBe('░░░░░░░░ 0% 5h (3d old)')
+  expect((await ui.find({ type: 'Text', text: 'reset, unknown' }))?.text).toBe('reset, unknown')
+  expect(await ui.find({ type: 'Text', text: '5h' })).toBeUndefined()
+})
+
+test('an old snapshot says how old it is', async ($, on) => {
+  const codex = { ...BOARD.codex, snapshot_age_s: 3 * 86_400 }
+  await start($, on, JSON.stringify({ codex }))
+  const ui = await $.ui.mount(BAND)
+
+  expect((await ui.find({ type: 'Text', text: '(3d old)' }))?.text).toContain('(3d old)')
+})
+
+test('says when usages is not installed', async ($, on) => {
+  await start($, on, JSON.stringify({ __missing__: true }))
+  const ui = await $.ui.mount(BAND)
+
+  expect((await ui.find({ type: 'Text', text: 'usages not found' }))?.text).toBe('usages not found')
 })
 
 test('leaves the band to the engine when usages prints no JSON', async ($, on) => {

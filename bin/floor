@@ -303,7 +303,8 @@ def reduce_state():
     for session in reduce_sessions().values():
         age = max(0, int(now - session['last_ts']))
         state = session['state']
-        if (state == 'ended' and age > ENDED_TTL_S) or (state in ('done', 'idle', 'failed') and age > DONE_TTL_S):
+        # Any session silent for DONE_TTL_S is history, whatever its last state (crashed runs, abandoned prompts).
+        if (state == 'ended' and age > ENDED_TTL_S) or (state != 'ended' and age > DONE_TTL_S):
             continue
         if state in ('thinking', 'running') and age > STALE_S:
             state = 'ghost'

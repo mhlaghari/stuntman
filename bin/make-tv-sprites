@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Dev-time sprite strip generator for Stuntman TV.
+
+Extracts animation frames (jump, riff, horns) from vexel-<skin>.webp sheets,
+scales each to 22x24 px, and packs them into a 330x24 transparent GIF strip.
+Requires Pillow (dev-time only; not used at runtime).
+"""
+from pathlib import Path
+import sys
+
+try:
+    from PIL import Image
+except ImportError:
+    print("make-tv-sprites requires Pillow: pip install Pillow", file=sys.stderr)
+    sys.exit(1)
+
+ROOT = Path(__file__).resolve().parent.parent
+ASSETS = ROOT / "skills/floor/board/assets"
+SKINS = ["claude", "codex", "gemini", "deepseek", "laghari"]
+ANIM_ROWS = [
+    (832, 5),   # jump: top=832, 5 frames
+    (1248, 6),  # riff: top=1248, 6 frames
+    (624, 4),   # horns: top=624, 4 frames
+]
+CELL_W, CELL_H = 192, 208
+FRAME_W, FRAME_H = 22, 24
+TOTAL_FRAMES = 15
+STRIP_W, STRIP_H = TOTAL_FRAMES * FRAME_W, FRAME_H
+
+
+def make_strip(skin: str) -> Path:
+    src = ASSETS / f"vexel-{skin}.webp"
+    out = ASSETS / f"tv-{skin}.gif"
+    if not src.is_file():
+        raise FileNotFoundError(f"Source sheet not found: {src}")
+
+    sheet = Image.open(src).convert("RGBA")
+    strip = Image.new("RGBA", (STRIP_W, STRIP_H), (0, 0, 0, 0))
+
+    frames = []
+    for top, count in ANIM_ROWS:
+        for i in range(count):
+            box = (i * CELL_W, top, (i + 1) * CELL_W, top + CELL_H)
+            frame = sheet.crop(box).resize((FRAME_W, FRAME_H), Image.NEAREST)
+            frames.append(frame)
+
+    for idx, frame in enumerate(frames):
+        strip.paste(frame, (idx * FRAME_W, 0))
+
+    alpha = strip.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+    rgb = strip.convert("RGB").quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+    rgb.paste(255, mask=Image.eval(alpha, lambda a: 255 - a))  # index 255 = transparent
+    rgb.save(out, transparency=255)
+    return out
+
+
+def main():
+    for skin in SKINS:
+        out = make_strip(skin)
+        print(f"Generated {out.name}")
+
+
+if __name__ == "__main__":
+    main()

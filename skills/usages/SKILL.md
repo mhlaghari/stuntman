@@ -31,7 +31,7 @@ Explain freshness honestly:
 - **codex** is read from the last `rate_limits` snapshot in
   `~/.codex/sessions/` — as fresh as the last codex run. If `five_hour_expired`
   / `weekly_expired` is true, that window has reset since the snapshot (usage
-  is back to ~0%). If `snapshot_age_s` is large (> a day), say so and mention
+  is shown as unknown, ?). If `snapshot_age_s` is large (> a day), say so and mention
   that any `/delegate` codex run refreshes it.
 - **agy** and **muse** genuinely expose nothing locally (Antigravity keeps
   quota server-side; Muse's event stream has no usage) — show them as n/a with

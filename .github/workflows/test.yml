@@ -1,0 +1,17 @@
+name: test
+on: [push, pull_request]
+jobs:
+  offline:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Python tests
+        run: for t in tests/test_*.py; do python3 -m unittest -v "$t" || exit 1; done
+      - name: Floor JS tests
+        run: node tests/test_floor_world.js && node tests/test_floor_audio.js

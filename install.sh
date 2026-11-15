@@ -33,7 +33,7 @@ cp "$HERE/skills/wiki/SKILL.md" "$HOME/.claude/skills/wiki/SKILL.md"
 cp "$HERE/skills/usages/SKILL.md" "$HOME/.claude/skills/usages/SKILL.md"
 cp "$HERE/skills/dispatch/SKILL.md" "$HOME/.claude/skills/dispatch/SKILL.md"
 cp "$HERE/skills/launch/"* "$HOME/.claude/skills/launch/"
-for helper in floor floor-hook stuntman-floor-run stuntman_floor.py stuntman_dispatch.py stunt window codex-window scaffold stuntman_roster.py wiki usages; do
+for helper in floor floor-hook floor-tv stuntman-floor-run stuntman_guard.py stuntman_floor.py stuntman_dispatch.py stunt window codex-window scaffold stuntman_roster.py wiki usages; do
   # Replace the link itself, never write through a symlink into a source checkout.
   rm -f "$HOME/.local/bin/$helper"
   cp "$HERE/bin/$helper" "$HOME/.local/bin/$helper"
@@ -53,6 +53,7 @@ echo "✓ wiki tool        → ~/.local/bin/wiki"
 echo "✓ usages board     → ~/.local/bin/usages"
 echo "✓ /floor board     → ~/.local/bin/floor (wire standalone hooks with floor --wire-hooks)"
 echo "✓ /dispatch skill  → ~/.claude/skills/dispatch/ (floor who | send | wait | spawn)"
+echo "✓ Stuntman TV     → ~/.local/bin/floor-tv on   (always-on-top who-needs-you TV)"
 
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;

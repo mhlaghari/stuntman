@@ -83,7 +83,7 @@ question needs web research, send a read-only scout before you plan:
 - Ask for evidence: `path:line` for code, a URL for web claims.
 - Cap the reply: "Reply in at most 30 lines."
 
-Run it like any exec (step 2). Check `git status` afterwards — a scout that
+Run it with "$STUNT" scout "<brief>" — with STUNTMAN_WORKER=codex (OS read-only sandbox) or agy (plan mode plus a read-command allow-list). Other backends refuse scout; with those, use exec and rely on the brief. Check `git status` afterwards — a scout that
 changed files broke its brief. Verify any number or claim your plan depends
 on: scouts are fast, not authoritative.
 
@@ -133,6 +133,7 @@ From the **project root**:
   `{"backend", "session_id", "result", "is_error", "usage", "cost_usd"}`.
   Capture `session_id` (needed for iteration) and keep `usage`/`cost_usd`
   from every exec/resume call for the final report.
+- Every run is killed after STUNTMAN_TIMEOUT seconds (default 3600; 0 = no limit), always prints exactly one JSON line (a crash or empty output becomes is_error: true), and appends one line to ~/.stuntman/ledger.jsonl (backend, model, verb, exit, duration, usage).
 - If the repo is dirty, snapshot the baseline first
   (`git status --porcelain > /tmp/stunt-baseline.txt`, plus `git diff` of files
   you expect the worker to touch) so review covers only worker changes.

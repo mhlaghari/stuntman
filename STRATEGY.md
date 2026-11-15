@@ -86,6 +86,7 @@ revisit before any big direction call._
 - Does the doc system want a tiered (minimal / full) mode for tiny repos?
 
 ## Changelog
+- 2026-11-15 — A three-model review (Fable, Astra, Argon) agreed the turn-discipline rules lived only in skill text. First enforcement moved into the runner (timeout, one-JSON contract, ledger, read-only scout) and smoke-test CI was added. Next direction candidate: Stuntman TV, an always-on-top window showing who needs you across projects.
 - 2026-09-17 — Amended the tier ladder: model choice is only half the cost model. `turns x context` governs leads and workers alike, and delegation raises it. Added turn discipline (block don't poll, gate don't inspect, cap worker turns, one lead per quota) as a direction item after Codex exhausted its weekly quota mid-build.
 - 2026-09-16 — Confirmed the tier ladder (leads plan-only, free workers first, paid on gated failure); `/harness` framed as a profile of the delegate engine; first local-27B harness run passed its gate at $0.
 - 2026-09-14 — Floor is live-only: demo mode removed, status/project filters with Show all retained alongside sound and animation.

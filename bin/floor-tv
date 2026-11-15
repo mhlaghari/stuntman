@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""Always-on-top retro TV showing which agents need the user and which are working.
+
+Commands:
+  floor-tv       run the TV in the foreground
+  floor-tv on    start it in the background (once)
+  floor-tv off   close it
+"""
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+try:
+    import tkinter as tk
+    import tkinter.font as tkfont
+except ImportError:
+    tk = None
+
+# Garage Studio "Dubai After Hours" palette
+MIDNIGHT, CREAM, CORAL, GOLD, MINT = "#0e0e12", "#f2ebda", "#ff4d2e", "#ffd23f", "#06d6a0"
+PLUM, PLUM_DARK, DIM, SHADOW = "#341729", "#140810", "#ae91a0", "#070608"
+WIDTH, HEIGHT = 280, 176
+ROW_H = 20
+MAX_ROWS = 4
+SPRITE_W, SPRITE_H = 22, 24
+STRIP = {"jump": (0, 5), "riff": (5, 6), "horns": (11, 4)}   # (first frame, count) in the GIF strip
+SKIN_FOR_HOST = {
+    "claude": "claude",
+    "codex": "codex",
+    "agy": "gemini",
+    "opencode": "deepseek",
+    "muse": "laghari",
+}  # anything else -> "laghari"
+FLOOR = Path(__file__).resolve().parent / "floor"
+STATE_DIR = Path(os.environ.get("STUNTMAN_FLOOR_DIR") or Path.home() / ".stuntman" / "floor")
+PID_FILE = STATE_DIR / "tv.pid"
+
+
+def board_dir():
+    candidates = [
+        os.environ.get("STUNTMAN_FLOOR_BOARD"),
+        Path(__file__).resolve().parent.parent / "skills/floor/board",
+        Path.home() / ".claude/skills/floor/board",
+    ]
+    for c in candidates:
+        if c:
+            p = Path(c).resolve()
+            if p.is_dir():
+                return p
+    return None
+
+
+def sprite_path(skin):
+    bdir = board_dir()
+    if bdir:
+        p = bdir / "assets" / f"tv-{skin}.gif"
+        if p.is_file():
+            return p
+    return None
+
+
+def short_age(seconds) -> str:
+    s = int(seconds)
+    if s < 60:
+        return "now"
+    if s < 3600:
+        return f"{s // 60}m"
+    return f"{s // 3600}h"
+
+
+def clip(text, limit) -> str:
+    cleaned = str(text).replace("**", "").replace("`", "")
+    collapsed = " ".join(cleaned.split())
+    if len(collapsed) > limit:
+        return collapsed[:limit - 1] + "…"
+    return collapsed
+
+
+def skin_for(host) -> str:
+    return SKIN_FOR_HOST.get(host, "laghari")
+
+
+def flatten(feed) -> list:
+    if not isinstance(feed, dict):
+        return []
+    rooms = feed.get("rooms")
+    if not isinstance(rooms, list):
+        return []
+    result = []
+    for room in rooms:
+        if not isinstance(room, dict):
+            continue
+        project = room.get("name", "")
+        agents = room.get("agents")
+        if not isinstance(agents, list):
+            continue
+        for agent in agents:
+            if isinstance(agent, dict):
+                a = dict(agent)
+                a["project"] = project
+                result.append(a)
+    return result
+
+
+def layout(agents) -> dict:
+    needs_agents = [a for a in agents if a.get("state") == "needs_input"]
+    needs_total = len(needs_agents)
+    sorted_needs = sorted(
+        needs_agents,
+        key=lambda a: (-a.get("age_s", 0), str(a.get("project", ""))),
+    )
+    shown_needs = sorted_needs[:3]
+    needs = [
+        {
+            "skin": skin_for(a.get("host")),
+            "project": a.get("project", ""),
+            "age": short_age(a.get("age_s", 0)),
+        }
+        for a in shown_needs
+    ]
+    needs_more = needs_total - len(needs)
+
+    working_agents = [a for a in agents if a.get("state") in ("running", "thinking")]
+    working_total = len(working_agents)
+
+    project_map = {}
+    for a in working_agents:
+        project_map.setdefault(a.get("project", ""), []).append(a)
+
+    all_working_rows = []
+    for proj in sorted(project_map.keys(), key=lambda p: str(p).lower()):
+        p_agents = project_map[proj]
+        ordered = sorted(p_agents, key=lambda a: bool(a.get("worker", False)))
+        skins = [skin_for(a.get("host")) for a in ordered[:3]]
+        anim = "riff" if any(a.get("state") == "running" for a in p_agents) else "horns"
+        all_working_rows.append({
+            "skins": skins,
+            "anim": anim,
+            "project": proj,
+        })
+
+    max_working_rows = max(0, MAX_ROWS - max(1, len(needs)))
+    working = all_working_rows[:max_working_rows]
+    working_more = len(all_working_rows) - len(working)
+
+    failed = sum(1 for a in agents if a.get("state") == "failed" and a.get("age_s", 0) < 3600)
+
+    return {
+        "needs": needs,
+        "needs_total": needs_total,
+        "needs_more": needs_more,
+        "working": working,
+        "working_total": working_total,
+        "working_more": working_more,
+        "failed": failed,
+    }
+
+
+def is_tv(pid: int) -> bool:
+    try:
+        pid = int(pid)
+        if pid <= 0:
+            return False
+        if sys.platform == "win32":
+            res = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return "python" in res.stdout.lower()
+        else:
+            res = subprocess.run(
+                ["ps", "-p", str(pid), "-o", "command="],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return "floor-tv" in res.stdout
+    except Exception:
+        return False
+
+
+def read_pid():
+    try:
+        if PID_FILE.is_file():
+            content = PID_FILE.read_text(encoding="utf-8").strip()
+            return int(content)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def tv_on() -> int:
+    if tk is None:
+        print("Stuntman TV needs Python with Tk (tkinter).", file=sys.stderr)
+        return 1
+    pid = read_pid()
+    if pid is not None and is_tv(pid):
+        print(f"Stuntman TV is already on (pid {pid}).")
+        return 0
+
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    log_file = open(STATE_DIR / "tv.log", "a", encoding="utf-8")
+    script = str(Path(__file__).resolve())
+    if sys.platform == "win32":
+        pythonw = Path(sys.executable).parent / "pythonw.exe"
+        python_bin = str(pythonw) if pythonw.is_file() else sys.executable
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        proc = subprocess.Popen(
+            [python_bin, script],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=log_file,
+            creationflags=flags,
+        )
+    else:
+        proc = subprocess.Popen(
+            [sys.executable, script],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=log_file,
+            start_new_session=True,
+        )
+    log_file.close()
+    PID_FILE.write_text(str(proc.pid), encoding="utf-8")
+    print(f"Stuntman TV is on (pid {proc.pid}). Right-click it or run floor-tv off to close.")
+    return 0
+
+
+def tv_off() -> int:
+    pid = read_pid()
+    if pid is not None and is_tv(pid):
+        try:
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, check=False)
+            else:
+                os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+        print("Stuntman TV is off.")
+    else:
+        print("Stuntman TV is not on.")
+
+    try:
+        if PID_FILE.is_file():
+            PID_FILE.unlink()
+    except OSError:
+        pass
+    return 0
+
+
+def read_floor() -> list:
+    kwargs = {
+        "capture_output": True,
+        "text": True,
+        "timeout": 10,
+    }
+    if sys.platform == "win32":
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        res = subprocess.run([sys.executable, str(FLOOR), "--json"], **kwargs)
+        if res.returncode == 0 and res.stdout:
+            data = json.loads(res.stdout)
+            return flatten(data)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return []
+
+
+def rounded_rect(canvas, x1, y1, x2, y2, radius, **options):
+    points = [
+        x1 + radius, y1,
+        x2 - radius, y1,
+        x2, y1,
+        x2, y1 + radius,
+        x2, y2 - radius,
+        x2, y2,
+        x2 - radius, y2,
+        x1 + radius, y2,
+        x1, y2,
+        x1, y2 - radius,
+        x1, y1 + radius,
+        x1, y1,
+    ]
+    return canvas.create_polygon(points, smooth=True, **options)
+
+
+class TV:
+    def __init__(self):
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.root.title("Stuntman TV")
+        if sys.platform == "darwin":
+            try:
+                # Tk 9 on macOS: an empty style mask drops the title bar.
+                self.root.tk.call("wm", "attributes", self.root._w, "-stylemask", "")
+            except tk.TclError:
+                self.root.overrideredirect(True)
+        else:
+            self.root.overrideredirect(True)
+        self.root.config(bg=PLUM)
+        self.canvas = tk.Canvas(self.root, width=WIDTH, height=HEIGHT, bg=PLUM, highlightthickness=0)
+        self.canvas.pack()
+        families = set(tkfont.families())
+        family = next((f for f in ("SF Mono", "Menlo", "Consolas", "Courier New") if f in families), "Courier")
+        self.font = (family, 8, "bold")
+        self.font_small = (family, 7, "bold")
+        self.strips = {}
+        self.frames = {}
+        self.sprites = []   # (canvas item, frame list)
+        self.dynamic = []
+        self.tick = 0
+        self.draw_set()
+        sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        self.root.geometry(f"{WIDTH}x{HEIGHT}+{sw - WIDTH - 20}+{sh - HEIGHT - 80}")  # before deiconify
+        self.root.deiconify()
+        self.root.attributes("-topmost", True)
+        self.canvas.bind("<ButtonPress-1>", self.start_drag)
+        self.canvas.bind("<B1-Motion>", self.drag)
+        self.canvas.bind("<Button-2>", self.close)
+        self.canvas.bind("<Button-3>", self.close)
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self.refresh()
+        self.animate()
+
+    def draw_set(self):
+        c = self.canvas
+        c.create_rectangle(1, 1, WIDTH - 2, HEIGHT - 2, fill=PLUM, outline=SHADOW, width=2)
+        for x in (90, WIDTH - 140):
+            c.create_rectangle(x, 4, x + 12, 8, fill=CORAL, outline=SHADOW, width=1)
+        self.screen = (10, 10, 226, HEIGHT - 10)
+        x1, y1, x2, y2 = self.screen
+        rounded_rect(c, x1, y1, x2, y2, 16, fill=PLUM_DARK, outline=SHADOW, width=2)
+        knob_x = (x2 + WIDTH) // 2
+        for cy, angle in ((32, 1), (68, -1)):
+            c.create_oval(knob_x - 13, cy - 13, knob_x + 13, cy + 13, fill=GOLD, outline=SHADOW, width=2)
+            c.create_line(knob_x, cy, knob_x + 6 * angle, cy - 8, fill=SHADOW, width=2)
+        for y in range(98, 130, 7):
+            c.create_line(knob_x - 14, y, knob_x + 14, y, fill=SHADOW, width=2, capstyle="round")
+        c.create_text(knob_x, HEIGHT - 20, text="CH 4517", fill=GOLD, font=self.font_small)
+
+    def chip(self, x, y, text, color):
+        c = self.canvas
+        label = c.create_text(x + 12, y, text=text, fill=color, font=self.font_small, anchor="w")
+        bbox = c.bbox(label)
+        if bbox:
+            _, by1, bx2, by2 = bbox
+            box = c.create_rectangle(x, by1 - 2, bx2 + 5, by2 + 2, fill=MIDNIGHT, outline=color, width=1)
+        else:
+            box = c.create_rectangle(x, y - 6, x + 80, y + 6, fill=MIDNIGHT, outline=color, width=1)
+        square = c.create_rectangle(x + 4, y - 2, x + 8, y + 2, fill=color, outline=color)
+        c.tag_raise(label)
+        self.dynamic += [label, box, square]
+
+    def text(self, x, y, value, color, font, anchor="w"):
+        self.dynamic.append(self.canvas.create_text(x, y, text=value, fill=color, font=font, anchor=anchor))
+
+    def frame_images(self, skin, anim):
+        key = (skin, anim)
+        if key in self.frames:
+            return self.frames[key]
+        if anim not in STRIP:
+            return []
+        p = sprite_path(skin)
+        if not p:
+            return []
+        try:
+            if skin not in self.strips:
+                self.strips[skin] = tk.PhotoImage(file=str(p))
+            strip = self.strips[skin]
+            first, count = STRIP[anim]
+            frames = []
+            for i in range(count):
+                x0 = (first + i) * SPRITE_W
+                frame = tk.PhotoImage(width=SPRITE_W, height=SPRITE_H)
+                frame.tk.call(frame, "copy", strip, "-from", x0, 0, x0 + SPRITE_W, SPRITE_H)
+                frames.append(frame)
+            self.frames[key] = frames
+            return frames
+        except Exception:
+            return []
+
+    def sprite(self, x, y, skin, anim):
+        frames = self.frame_images(skin, anim)
+        if not frames:
+            return
+        item = self.canvas.create_image(x, y, image=frames[0], anchor="w")
+        self.sprites.append((item, frames))
+        self.dynamic.append(item)
+
+    def refresh(self):
+        for item in self.dynamic:
+            self.canvas.delete(item)
+        self.dynamic = []
+        self.sprites = []
+
+        view = layout(read_floor())
+        x1, y1, x2, y2 = self.screen
+        left = x1 + 10
+        right = x2 - 10
+        y = y1 + 13
+
+        # Header
+        self.text(left, y, "STUNTMAN TV", GOLD, self.font, anchor="w")
+        self.text(right, y, time.strftime("%H:%M"), CREAM, self.font_small, anchor="e")
+        if view["failed"]:
+            self.text(right - 40, y, f"✕{view['failed']}", CORAL, self.font_small, anchor="e")
+
+        # Needs section
+        y += 19
+        self.chip(left, y, f"NEEDS YOU · {view['needs_total']}", GOLD)
+        if view["needs_more"]:
+            self.text(right, y, f"+{view['needs_more']}", GOLD, self.font_small, anchor="e")
+        y += ROW_H - 2
+
+        if view["needs"]:
+            for item in view["needs"]:
+                self.sprite(left, y, item["skin"], "jump")
+                self.text(left + 26, y, clip(item["project"], 18), CREAM, self.font, anchor="w")
+                self.text(right, y, item["age"], GOLD, self.font, anchor="e")
+                y += ROW_H
+        else:
+            self.text(left + 4, y, "all clear", DIM, self.font_small, anchor="w")
+            y += ROW_H
+
+        # Working section
+        y += 2
+        self.chip(left, y, f"WORKING · {view['working_total']}", MINT)
+        if view["working_more"]:
+            self.text(right, y, f"+{view['working_more']}", MINT, self.font_small, anchor="e")
+        y += ROW_H - 2
+
+        if view["working"]:
+            for row in view["working"]:
+                skins = row["skins"]
+                for i, skin in enumerate(skins):
+                    self.sprite(left + 20 * i, y, skin, row["anim"])
+                limit = 18 - 3 * (len(skins) - 1)
+                self.text(left + 20 * len(skins) + 6, y, clip(row["project"], limit), CREAM, self.font, anchor="w")
+                y += ROW_H
+        else:
+            self.text(left + 4, y, "nobody working", DIM, self.font_small, anchor="w")
+            y += ROW_H
+
+        self.root.after(3000, self.refresh)
+
+    def animate(self):
+        self.tick += 1
+        for item, frames in self.sprites:
+            if frames:
+                self.canvas.itemconfigure(item, image=frames[self.tick % len(frames)])
+        self.root.after(140, self.animate)
+
+    def start_drag(self, event):
+        self.drag_from = (event.x, event.y)
+
+    def drag(self, event):
+        x = self.root.winfo_x() + event.x - self.drag_from[0]
+        y = self.root.winfo_y() + event.y - self.drag_from[1]
+        self.root.geometry(f"+{x}+{y}")
+
+    def close(self, event=None):
+        if read_pid() == os.getpid():
+            try:
+                if PID_FILE.is_file():
+                    PID_FILE.unlink()
+            except OSError:
+                pass
+        self.root.destroy()
+
+
+def main(argv=None):
+    if argv is None:
+        argv = sys.argv
+    args = argv[1:]
+    if args == ["on"]:
+        return tv_on()
+    elif args == ["off"]:
+        return tv_off()
+    elif args == []:
+        if tk is None:
+            print("Stuntman TV needs Python with Tk (tkinter).", file=sys.stderr)
+            return 1
+        tv = TV()
+        tv.root.mainloop()
+        return 0
+    else:
+        print("usage: floor-tv [on|off]", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

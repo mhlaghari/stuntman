@@ -4,6 +4,7 @@
 # Verbs (what the /delegate skill calls):
 #   stunt exec "<spec>"                 run the worker on a spec
 #   stunt resume <session_id> "<text>"  send review feedback into the same worker session
+#   stunt scout "<brief>"                read-only run (codex: -s read-only; agy: --mode plan + read-command allow-list; other backends refuse)
 #
 # Both print one normalized JSON line: {"backend", "session_id", "result", "is_error"}
 #
@@ -35,6 +36,7 @@
 #                        codex: a model id accepted by `codex exec -m`;
 #                        agy: an id from `agy models` (e.g. gemini-3.7-flash-high);
 #                        muse: an id accepted by `muse exec --model`
+#   STUNTMAN_TIMEOUT     seconds before a worker run is killed (default 3600; 0 = no limit)
 #   STUNTMAN_CONFIG_DIR  claude worker config dir      (default: ~/.claude-stuntman)
 #   STUNTMAN_BASE_URL    claude fallback proxy URL     (default: http://localhost:8082)
 #   STUNTMAN_AUTH_TOKEN  claude fallback proxy token   (default: freecc)
@@ -46,13 +48,30 @@ set -o pipefail
 
 BACKEND="${STUNTMAN_WORKER:-claude}"
 
+case "$BACKEND" in
+  claude|opencode|codex|agy|muse) ;;
+  *)
+    python3 -c 'import json, sys; print(json.dumps({"backend": sys.argv[1], "session_id": None, "result": "stunt: unknown STUNTMAN_WORKER %r; use claude, opencode, codex, agy or muse" % sys.argv[1], "is_error": True, "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}, "cost_usd": 0}))' "$BACKEND"
+    exit 2
+    ;;
+esac
+
+# agy has no OS sandbox flag: scouts run in plan mode with an allow-list of read commands.
+AGY_READONLY_SETTINGS='{"permissions":{"allow":["command(cat)","command(head)","command(tail)","command(grep)","command(rg)","command(ls)","command(wc)","command(git log)","command(git show)","command(git status)"]}}'
+
 # Keep monitoring outside provider dispatch; it never changes the result JSON.
-if [ "${STUNTMAN_FLOOR_WRAPPED:-}" != "1" ] && { [ "${1:-}" = exec ] || [ "${1:-}" = resume ]; }; then
+if [ "${STUNTMAN_FLOOR_WRAPPED:-}" != "1" ] && { [ "${1:-}" = exec ] || [ "${1:-}" = resume ] || [ "${1:-}" = scout ]; }; then
   STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
   FLOOR_RUN="${STUNT_PATH%/*}/stuntman-floor-run"
   if [ -x "$FLOOR_RUN" ]; then
     exec "$FLOOR_RUN" "$STUNT_PATH" "$BACKEND" "$@"
   fi
+fi
+
+# Enforce the contract outside provider dispatch: timeout, one JSON line, ledger.
+if [ "${STUNTMAN_GUARDED:-}" != "1" ] && { [ "${1:-}" = exec ] || [ "${1:-}" = resume ] || [ "${1:-}" = scout ]; }; then
+  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+  exec python3 "${STUNT_PATH%/*}/stuntman_guard.py" "$STUNT_PATH" "$BACKEND" "$@"
 fi
 
 claude_invoke() {
@@ -79,7 +98,13 @@ normalize_claude() {
   python3 -c '
 import json, sys
 lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
-d = json.loads(lines[-1])
+try:
+    d = json.loads(lines[-1])
+except (IndexError, ValueError):
+    d = None
+if not isinstance(d, dict):
+    print(json.dumps({"backend": "claude", "session_id": None, "result": "", "is_error": True, "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}, "cost_usd": 0}))
+    sys.exit(0)
 u = d.get("usage") or {}
 print(json.dumps({"backend": "claude", "session_id": d.get("session_id"),
                   "result": d.get("result", ""), "is_error": bool(d.get("is_error")),
@@ -177,7 +202,13 @@ normalize_agy() {
   python3 -c '
 import json, sys
 lines = [l for l in sys.stdin.read().splitlines() if l.strip().startswith("{")]
-d = json.loads(lines[-1])
+try:
+    d = json.loads(lines[-1])
+except (IndexError, ValueError):
+    d = None
+if not isinstance(d, dict):
+    print(json.dumps({"backend": "agy", "session_id": None, "result": "", "is_error": True, "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}, "cost_usd": 0}))
+    sys.exit(0)
 u = d.get("usage") or {}
 print(json.dumps({"backend": "agy", "session_id": d.get("conversation_id"),
                   "result": d.get("response", ""),
@@ -246,6 +277,22 @@ case "${1:-}" in
       muse exec --json --approval-mode never "${MODEL_ARGS[@]}" "$SPEC" < /dev/null | normalize_muse
     else
       claude_invoke -p "$SPEC" --output-format json --dangerously-skip-permissions | normalize_claude
+    fi
+    ;;
+  scout)
+    SPEC="${2:?usage: stunt scout \"<brief>\"}"
+    if [ "$BACKEND" = "codex" ]; then
+      MODEL_ARGS=()
+      [ -n "${STUNTMAN_MODEL:-}" ] && MODEL_ARGS=(--model "$STUNTMAN_MODEL")
+      codex exec --json --skip-git-repo-check -s read-only "${MODEL_ARGS[@]}" "$SPEC" < /dev/null | normalize_codex
+    elif [ "$BACKEND" = "agy" ]; then
+      MODEL_ARGS=()
+      [ -n "${STUNTMAN_MODEL:-}" ] && MODEL_ARGS=(--model "$STUNTMAN_MODEL")
+      agy -p "$SPEC" --output-format json --mode plan --settings "$AGY_READONLY_SETTINGS" \
+        --add-dir "$PWD" --print-timeout 30m "${MODEL_ARGS[@]}" < /dev/null | normalize_agy
+    else
+      python3 -c 'import json, sys; print(json.dumps({"backend": sys.argv[1], "session_id": None, "result": "stunt scout: no verified read-only mode for %s; use STUNTMAN_WORKER=codex or agy" % sys.argv[1], "is_error": True, "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}, "cost_usd": 0}))' "$BACKEND"
+      exit 2
     fi
     ;;
   resume)
