@@ -59,6 +59,13 @@ macOS system Python has Tk 8.5, which cannot read PNG), 13 tests, SKILL
 data; `on` twice → "already on"; `off` kills it and removes the pid file.
 Worker cost: 148k in / 43k out (+2.2M cache read), $0.
 
+**Released:** `f77e3ec` pushed to `main` on 2026-11-15. The Mac was 3
+commits behind (0.15.0 `/dispatch`, mod 0.2.0, 0.15.1, all pushed from
+Windows on 2026-10-20), so the work was rebased on top and became 0.16.0.
+Conflicts in 6 files (manifests, HANDOFF, SPEC, STATUS, install.sh) were
+resolved by keeping both sides; 112 Python + 2 JS tests green after merge. GitHub CI
+(`test` workflow, macos-latest) passed on its first run.
+
 **Next step (on the Mac):** `/plugin marketplace update stuntman`, update
 stuntman to 0.16.0, then `/floor tv on`. Still pending from 2026-10-20:
 `/plugin install dispatch-band@stuntman` and the dispatcher check below.
@@ -80,6 +87,12 @@ Reviews: Fable 180k, Astra 118k.
   files) and once inside Astra's headless run. Review finding #7.
 - Earlier entry below says worker-meter runs `usages` from PATH. It doesn't:
   it runs `~/.local/bin/usages`.
+- This folder is iCloud-synced. A git rebase/checkout that rewrites files
+  makes iCloud leave `<name> 2` copies (12 after this rebase, all
+  byte-identical, deleted after `cmp`). Never commit them. Still on disk and
+  older than this session: `bin/floor 2`, `bin/floor-hook 2`,
+  `skills/floor/SKILL 2.md` (owner to decide). They also trip the Stop hook.
+- Always `git fetch` before release work: the Windows box pushes to `main`.
 
 ## Dispatch: one window prompts every project — 2026-10-20
 
