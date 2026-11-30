@@ -65,7 +65,8 @@ and documentation. Add worker selection, bounded retries, approved fallback
 choices, and explicit escalation reasons within Stuntman's execution path.
 Lead-model implementation is reserved for exceptionally hard work. `bin/stunt`
 now enforces a per-run timeout, one JSON line per call, backend validation, a
-cost ledger and a read-only `scout` verb (2026-11-15). Worker selection, retry
+cost ledger and a read-only `scout` verb (2026-11-15), and refuses a worker whose
+model would run on this computer while it is on battery (2026-11-30). Worker selection, retry
 counts and escalation are still skill text, not runner code.
 
 Wiki maintenance is agent-driven. Markdown changes require Markdown-aware
@@ -93,6 +94,7 @@ judgment + a surgical fix; **pick the cheapest worker that lands _close_**; veri
 (never "tags present"); feedback style scales with worker tier; own the cost accounting (provider rates).
 
 ## Changelog
+- 2026-11-30 — `bin/stunt` refuses, at the start of a run, a `claude` or `opencode` worker whose model runs on this computer while macOS reports battery power (`bin/stuntman_power.py`; `STUNTMAN_ON_BATTERY=allow` turns it off). Models on another machine are never refused. Not released yet.
 - 2026-10-20 — `/dispatch`: one dispatcher session prompts each project's agent through new floor verbs (`who`, `send`, `wait`, `spawn`). Sending reuses the floor's tmux guard unchanged. New `dispatch-band` mod: pixel crab crew above the prompt and `@project` routing without a model call.
 - 2026-11-15 — 0.16.0: `bin/stunt` gains a guard (`bin/stuntman_guard.py`: timeout, always one JSON line, `~/.stuntman/ledger.jsonl`), backend validation and a read-only `scout` verb. `usages` reads Codex through `codex-window` and shows a passed reset as unknown, not 0% (principle 4). worker-meter finds `usages` on plugin installs. The floor drops any session silent for 6 h. Offline CI added. From the three-model review in `docs/review-2026-11-15.md`.
 - 2026-11-15 — 0.16.0, Stuntman TV: `bin/floor-tv on|off` (`/floor tv on|off`), an always-on-top 280x176 Tk window of who needs you (oldest first) and who is working, all projects, from `floor --json` every 3 s. No model calls, no board server, Python + Tk only (GIF sprite strips so Tk 8.5 works). macOS and Windows.
