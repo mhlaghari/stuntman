@@ -349,11 +349,11 @@ export STUNTMAN_MODEL="deepseek/deepseek-v4-flash"
 
 # Route C (codex): no proxy, reuses your own `codex login`
 export STUNTMAN_WORKER=codex
-export STUNTMAN_MODEL="gpt-5.6-terra"   # optional — use an ID available in your Codex catalog
+export STUNTMAN_MODEL="gpt-6.2-astra"   # optional — use an ID available in your Codex catalog
 
 # Route D (agy): no proxy, reuses your own Antigravity subscription
 export STUNTMAN_WORKER=agy
-export STUNTMAN_MODEL="gemini-3.8-flash-high"   # optional — any id from `agy models`
+export STUNTMAN_MODEL="gemini-4-neon-high"   # optional — any id from `agy models`
 
 # Route E (muse): no proxy, reuses your own `muse login` (Meta account)
 export STUNTMAN_WORKER=muse                     # STUNTMAN_MODEL optional
@@ -365,7 +365,7 @@ worker that answers, parallel units go to different workers, and a unit that
 fails on one worker moves to the next before the host takes it over.
 
 ```bash
-export STUNTMAN_WORKER_ORDER="agy=gemini-3.8-flash-high opencode=opencode/big-pickle codex"
+export STUNTMAN_WORKER_ORDER="agy=gemini-4-neon-high opencode=opencode/big-pickle codex"
 ```
 
 The list is read by the `/delegate` skill, not by `bin/stunt`; each call still

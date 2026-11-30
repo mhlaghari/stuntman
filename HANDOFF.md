@@ -1,5 +1,28 @@
 # HANDOFF
 
+## Model pins: Gemini 4 Neon; Codex gpt-6.2-astra — 2026-11-27
+
+**What changed (docs only, NOT committed):** Hamza asked for the latest Codex
+and Gemini models.
+- agy: `gemini-3.8-flash-high` → **`gemini-4-neon-high`** in the README
+  examples, `skills/delegate/SKILL.md` and the `bin/stunt` comment. His own
+  `STUNTMAN_WORKER_ORDER` (`~/.zshrc`, `~/.bash_profile`) changed the same way.
+  Checked: `STUNTMAN_WORKER=agy STUNTMAN_MODEL=gemini-4-neon-high bin/stunt exec`
+  → `"ok"`. Why Neon: newest Gemini 4 (GA 2026-11-18), top Coding Agent Index
+  (59 vs Carbon 55, Hydrogen 52). Hydrogen is Google's named upgrade from 3.8
+  Flash if speed matters more.
+- codex: README example `gpt-5.6-terra` → `gpt-6.2-astra`. The codex worker has
+  no pin and follows `~/.codex/config.toml`, now `gpt-6.2-astra` (xhigh).
+  Checked: `STUNTMAN_WORKER=codex bin/stunt exec` → `"ok"`, session model
+  `gpt-6.2-astra`.
+- Gotcha: GPT-6.2 needs Codex CLI ≥ 0.171.0 (added to catalogs in 0.171.0).
+  On 0.161.0 both 6.2 models answered 400 "not supported when using Codex with
+  a ChatGPT account" — the message blames the account, but the cause was the
+  old CLI. Hamza updated to 0.172.0 and both work.
+- Next: nothing required. The plugin cache (`~/.claude/plugins/…/stuntman`)
+  still has the old SKILL example until the plugin is updated; the real pin is
+  the env var.
+
 ## Review fixes + Stuntman TV (0.16.0) — 2026-11-15
 
 **What changed (released as 0.16.0; first numbered 0.14.1, then rebased onto

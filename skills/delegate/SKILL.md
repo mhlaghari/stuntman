@@ -31,7 +31,7 @@ The user can list more than one worker, most preferred first, each with an
 optional model:
 
 ```bash
-STUNTMAN_WORKER_ORDER="agy=gemini-3.8-flash-high opencode=opencode/big-pickle codex"
+STUNTMAN_WORKER_ORDER="agy=gemini-4-neon-high opencode=opencode/big-pickle codex"
 ```
 
 When it is set and the user named no worker for this task, spread the work

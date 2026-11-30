@@ -34,7 +34,7 @@
 #   STUNTMAN_WORKER      claude | opencode | codex | agy | muse     (default: claude)
 #   STUNTMAN_MODEL       claude: id from the proxy's /v1/models; opencode: provider/model;
 #                        codex: a model id accepted by `codex exec -m`;
-#                        agy: an id from `agy models` (e.g. gemini-3.7-flash-high);
+#                        agy: an id from `agy models` (e.g. gemini-4-neon-high);
 #                        muse: an id accepted by `muse exec --model`
 #   STUNTMAN_TIMEOUT     seconds before a worker run is killed (default 3600; 0 = no limit)
 #   STUNTMAN_CONFIG_DIR  claude worker config dir      (default: ~/.claude-stuntman)
