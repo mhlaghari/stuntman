@@ -7,6 +7,7 @@ every session._
 
 | Area | Status |
 | --- | --- |
+| Battery refusal (2026-11-30) | **Built and tested on branch `battery-refusal`, not released.** `bin/stuntman_power.py`: on battery, a worker whose model runs on this Mac is refused. Installed plugin copies patched by hand until 0.17.0. |
 | Review fixes (2026-11-15) | **Released in 0.16.0 (`f77e3ec`); GitHub CI green on its first run.** From `docs/review-2026-11-15.md` (Fable/Astra/Argon). `bin/stunt` guard: timeout, one-JSON contract, ledger, backend check, read-only `scout` (live-tested on agy + codex). `usages` via `codex-window`, reset = unknown. Floor drops 6 h-silent sessions. Offline CI + manifest test. Not done: Stop hook on deltas, `* 2` cleanup. |
 | Stuntman TV (2026-11-15) | **Released in 0.16.0, verified on Mac.** `bin/floor-tv on|off` + `/floor tv on|off`: 280x176 always-on-top TV, needs-you rows (oldest first, max 3) then working rows per project, failed-in-1h count. 13 tests (`tests/test_floor_tv.py`). Built by agy (Gemini 3.8 Flash). Not verified: Windows (pythonw detach, `tasklist`/`taskkill`), Tk 8.5 system Python. |
 | Dispatch (2026-10-20) | **Built, tested off-screen, released as 0.15.0.** `bin/stuntman_dispatch.py` adds `floor who/send/wait/spawn`; `skills/dispatch`; `plugins/dispatch-band` mod 0.2.0 (pixel crab band, `/crew` pane, `@project` routing; the shrunk Vexel was dropped as unreadable). 16 new Python tests and 8 mod tests pass; review fixes applied; mod validates and type-checks. Not yet seen live in tmux (built on Windows, no tmux). |

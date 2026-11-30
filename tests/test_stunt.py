@@ -56,6 +56,10 @@ class StuntTests(unittest.TestCase):
             bin_path.write_text(FAKE_BIN_SCRIPT)
             bin_path.chmod(0o755)
 
+        pmset = self.fakebin / "pmset"
+        pmset.write_text("#!/bin/sh\necho \"Now drawing from '${FAKE_POWER:-AC Power}'\"\n")
+        pmset.chmod(0o755)
+
         self.base_env = dict(os.environ)
         self.base_env["PATH"] = f"{self.fakebin}:{os.environ.get('PATH', '')}"
         self.base_env["HOME"] = str(self.home_dir)
@@ -66,6 +70,10 @@ class StuntTests(unittest.TestCase):
             "STUNTMAN_TIMEOUT",
             "STUNTMAN_GUARDED",
             "STUNTMAN_FLOOR_WRAPPED",
+            "STUNTMAN_ON_BATTERY",
+            "STUNTMAN_BASE_URL",
+            "FCC_ENV_FILE",
+            "OPENCODE_CONFIG",
         ):
             self.base_env.pop(k, None)
 
@@ -223,6 +231,93 @@ class StuntTests(unittest.TestCase):
                 if line.strip() and json.loads(line)[0] == "opencode"
             ]
             self.assertEqual(len(opencode_calls), 0)
+
+    def fcc(self, text):
+        (self.home_dir / ".fcc").mkdir(exist_ok=True)
+        (self.home_dir / ".fcc" / ".env").write_text(text)
+
+    def opencode_config(self, config):
+        path = self.home_dir / ".config" / "opencode" / "opencode.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(config))
+
+    def worker_calls(self):
+        if not self.argv_log.exists():
+            return 0
+        return len(self.argv_log.read_text().splitlines())
+
+    def assert_refused(self, res, calls_before=0):
+        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        lines = [l for l in res.stdout.splitlines() if l.strip()]
+        self.assertEqual(len(lines), 1)
+        data = json.loads(lines[0])
+        self.assertTrue(data["is_error"])
+        self.assertIn("battery", data["result"])
+        self.assertEqual(self.worker_calls(), calls_before)
+
+    BATTERY = {"FAKE_POWER": "Battery Power"}
+    LOCAL_FCC = 'MODEL="ollama/qwen3.8:27b-mlx "\nMODEL_OPUS=\nOLLAMA_BASE_URL=http://localhost:11434\n'
+
+    def test_battery_refuses_the_claude_worker_on_a_local_model(self):
+        self.fcc(self.LOCAL_FCC)
+        for args in (("exec", "x"), ("resume", "sid", "x")):
+            with self.subTest(args=args):
+                self.assert_refused(self.run_stunt("claude", *args, out=FIXTURES["claude"], extra_env=self.BATTERY))
+
+    def test_battery_refuses_manual_use_too(self):
+        self.fcc(self.LOCAL_FCC)
+        res = self.run_stunt("claude", "-p", "x", out=FIXTURES["claude"], extra_env=self.BATTERY)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("battery", res.stderr)
+        self.assertEqual(self.worker_calls(), 0)
+
+    def test_battery_refuses_a_local_gateway_model_id(self):
+        self.fcc("MODEL=deepseek/deepseek-flash\n")
+        for model in ("anthropic/ollama/qwen", "claude-3-freecc-no-thinking/lmstudio/qwen"):
+            with self.subTest(model=model):
+                self.assert_refused(self.run_stunt("claude", "exec", "x", out=FIXTURES["claude"], extra_env=self.BATTERY | {"STUNTMAN_MODEL": model}))
+
+    def test_battery_refuses_opencode_on_a_local_model(self):
+        self.opencode_config({"model": "mac/qwen", "provider": {"mac": {"options": {"baseURL": "http://127.0.0.1:8000/v1"}}}})
+        for model in (None, "ollama/qwen3.8:27b-mlx", "lmstudio/x", "mac/qwen"):
+            with self.subTest(model=model):
+                env = self.BATTERY | ({"STUNTMAN_MODEL": model} if model else {})
+                self.assert_refused(self.run_stunt("opencode", "exec", "x", out=FIXTURES["opencode"], extra_env=env))
+
+    def test_battery_allows_remote_models(self):
+        self.opencode_config({"provider": {
+            "dgx": {"options": {"baseURL": "http://192.0.2.10:4000/v1"}},
+            "ollama": {"options": {"baseURL": "http://192.0.2.10:11434/v1"}},
+        }})
+        self.fcc("MODEL=ollama/qwen\nOLLAMA_BASE_URL=http://192.0.2.10:11434\n")
+        cases = [("claude", None), ("claude", "anthropic/deepseek/deepseek-flash"), ("codex", None), ("agy", None), ("muse", None),
+                 ("opencode", "dgx/deepseek"), ("opencode", "ollama/qwen"), ("opencode", "deepseek/deepseek-flash"), ("opencode", None)]
+        for backend, model in cases:
+            with self.subTest(backend=backend, model=model):
+                env = self.BATTERY | ({"STUNTMAN_MODEL": model} if model else {})
+                res = self.run_stunt(backend, "exec", "x", out=FIXTURES[backend], extra_env=env)
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_battery_allows_ollama_cloud_models(self):
+        res = self.run_stunt("opencode", "exec", "x", out=FIXTURES["opencode"], extra_env=self.BATTERY | {"STUNTMAN_MODEL": "ollama/qwen3-coder:480b-cloud"})
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_on_the_charger_local_models_run(self):
+        self.fcc(self.LOCAL_FCC)
+        res = self.run_stunt("claude", "exec", "x", out=FIXTURES["claude"])
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_battery_refusal_can_be_overridden(self):
+        self.fcc(self.LOCAL_FCC)
+        res = self.run_stunt("claude", "exec", "x", out=FIXTURES["claude"], extra_env=self.BATTERY | {"STUNTMAN_ON_BATTERY": "allow"})
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_unreadable_config_does_not_block_a_worker(self):
+        path = self.home_dir / ".config" / "opencode" / "opencode.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("{ // not plain JSON")
+        res = self.run_stunt("opencode", "exec", "x", out=FIXTURES["opencode"], extra_env=self.BATTERY | {"STUNTMAN_MODEL": "deepseek/x"})
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
 
 if __name__ == "__main__":

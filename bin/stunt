@@ -36,6 +36,7 @@
 #                        codex: a model id accepted by `codex exec -m`;
 #                        agy: an id from `agy models` (e.g. gemini-4-neon-high);
 #                        muse: an id accepted by `muse exec --model`
+#   STUNTMAN_ON_BATTERY  allow = run local models on battery too (default: refuse them)
 #   STUNTMAN_TIMEOUT     seconds before a worker run is killed (default 3600; 0 = no limit)
 #   STUNTMAN_CONFIG_DIR  claude worker config dir      (default: ~/.claude-stuntman)
 #   STUNTMAN_BASE_URL    claude fallback proxy URL     (default: http://localhost:8082)
@@ -55,6 +56,16 @@ case "$BACKEND" in
     exit 2
     ;;
 esac
+
+# On battery, refuse a worker whose model runs on this computer. Only exit 3 is a refusal.
+if [ "${STUNTMAN_FLOOR_WRAPPED:-}" != "1" ] && [ "${STUNTMAN_GUARDED:-}" != "1" ]; then
+  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+  POWER=0
+  python3 "${STUNT_PATH%/*}/stuntman_power.py" "$BACKEND" "${1:-}" || POWER=$?
+  if [ "$POWER" = 3 ]; then
+    exit 2
+  fi
+fi
 
 # agy has no OS sandbox flag: scouts run in plan mode with an allow-list of read commands.
 AGY_READONLY_SETTINGS='{"permissions":{"allow":["command(cat)","command(head)","command(tail)","command(grep)","command(rg)","command(ls)","command(wc)","command(git log)","command(git show)","command(git status)"]}}'

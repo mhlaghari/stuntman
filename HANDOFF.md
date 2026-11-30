@@ -1,5 +1,26 @@
 # HANDOFF
 
+## On battery, refuse workers that run on this Mac — 2026-11-30
+
+**What changed (branch `battery-refusal`, not released):** Hamza asked for it after a claude worker ran
+`ollama/qwen3.8:27b-mlx` on the Mac's GPU for about 19 of 20 minutes on battery.
+- `bin/stuntman_power.py` (new), called at the top of `bin/stunt` before the
+  floor and guard wrappers, for exec, resume, scout and manual use. Exit 3 is a
+  refusal; any other failure lets the worker run.
+- Counts as local: free-claude-code refs `ollama/`, `lmstudio/`, `llamacpp/`
+  when their base URL is this computer (`~/.fcc/.env`, or a gateway model ID in
+  `STUNTMAN_MODEL`); opencode providers with a localhost `baseURL`, or those
+  names with no `baseURL`. Remote GPU boxes, codex, agy, muse and Ollama cloud
+  models are never refused.
+- It checks at the start only: unplugging during a run does not stop it.
+- `tests/test_stunt.py`: 9 new tests (the refusals failed before the change), a
+  fake `pmset` so the suite gives the same result on battery. All suites pass.
+- The delegate skill runs the plugin's own copy, so the Claude 0.14.0 and Codex
+  0.16.0 copies got the same block by hand (backup `stunt.bak-20261130-battery`).
+  A plugin update overwrites that until this is released.
+- Next: release it (0.17.0), then update both plugins. Decide whether the claude
+  worker's default (`MODEL` in `~/.fcc/.env`, local Qwen) is still wanted.
+
 ## Model pins: Gemini 4 Neon; Codex gpt-6.2-astra — 2026-11-27
 
 **What changed (docs only, NOT committed):** Hamza asked for the latest Codex

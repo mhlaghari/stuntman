@@ -134,6 +134,7 @@ From the **project root**:
   Capture `session_id` (needed for iteration) and keep `usage`/`cost_usd`
   from every exec/resume call for the final report.
 - Every run is killed after STUNTMAN_TIMEOUT seconds (default 3600; 0 = no limit), always prints exactly one JSON line (a crash or empty output becomes is_error: true), and appends one line to ~/.stuntman/ledger.jsonl (backend, model, verb, exit, duration, usage).
+- On battery (macOS), a worker whose model runs on this computer is refused with is_error: true. Use a worker that runs elsewhere; do not set STUNTMAN_ON_BATTERY=allow unless the user asks.
 - If the repo is dirty, snapshot the baseline first
   (`git status --porcelain > /tmp/stunt-baseline.txt`, plus `git diff` of files
   you expect the worker to touch) so review covers only worker changes.
