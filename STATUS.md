@@ -7,7 +7,8 @@ every session._
 
 | Area | Status |
 | --- | --- |
-| Free worker (2026-12-11) | **Built, tests pass, ran live on OpenCode + OpenRouter; released in 0.19.0.** `STUNTMAN_WORKER=free` rotates free models on OpenCode, Kilo, NVIDIA, OpenRouter (`bin/free-models`, `skills/free`). Kilo and NVIDIA not connected yet, so untested live. |
+| Shifts relay (2026-12-05) | **In the working tree only; not committed or released.** `bin/shifts`, `skills/shifts`, `tests/test_shifts.py` (7 pass), `install.sh` lines. Left out of 0.19.0 pending the owner's decision. |
+| Free worker (2026-12-11) | **Built, tests pass, ran live on OpenCode + OpenRouter; released in 0.19.0. 0.19.1 (named models via `STUNTMAN_MODEL`) released.** `STUNTMAN_WORKER=free` rotates free models on OpenCode, Kilo, NVIDIA, OpenRouter (`bin/free-models`, `skills/free`). Kilo and NVIDIA not connected yet, so untested live. |
 | Capabilities file (2026-12-02) | **Released in 0.19.0, tests pass.** `CAPABILITIES.md` stub + rule block in `bin/scaffold`, `bin/capcheck` (paths exist, rows checked within 14 days, `HANDOFF.md` ≤ 8 KB), SessionStart hook `hooks/capabilities-inject.sh`, Stop guard runs capcheck, handoff and scaffold skills updated. First user: l-agents. |
 | Battery refusal (2026-11-30) | **Released in 0.17.0.** `bin/stuntman_power.py`: on battery, a worker whose model runs on this Mac is refused. |
 | Review fixes (2026-11-15) | **Released in 0.16.0 (`f77e3ec`); GitHub CI green on its first run.** From `docs/review-2026-11-15.md` (Fable/Astra/Argon). `bin/stunt` guard: timeout, one-JSON contract, ledger, backend check, read-only `scout` (live-tested on agy + codex). `usages` via `codex-window`, reset = unknown. Floor drops 6 h-silent sessions. Offline CI + manifest test. Not done: Stop hook on deltas, `* 2` cleanup. |

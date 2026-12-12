@@ -113,3 +113,4 @@ judgment + a surgical fix; **pick the cheapest worker that lands _close_**; veri
 - 2026-06-29 — v2 "Film Crew" direction validated via the Milky Way bake-off; design principles locked.
 - 2026-06-19 — created. The v0.6 four-command shape + load-bearing principles.
 - 2026-12-12 — Released 0.19.0: the free worker and the 0.18.0 capabilities file.
+- 2026-12-12 — 0.19.1: what the user names (worker or model) beats the default worker and the order; `free` honours `STUNTMAN_MODEL`.

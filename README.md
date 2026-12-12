@@ -523,7 +523,11 @@ separate limits.
 opencode auth login kilo        # once per service you want: kilo, nvidia, openrouter
 free-models                     # what is free now; new models are marked NEW
 STUNTMAN_WORKER=free stunt exec "<spec>"
+STUNTMAN_WORKER=free STUNTMAN_MODEL=muse-ember,big-pickle stunt exec "<spec>"   # only these
 ```
+
+To make free the default, set `STUNTMAN_WORKER=free` and list `free` first in
+`STUNTMAN_WORKER_ORDER`. A worker or model you name still wins.
 
 OpenCode's own free models need no key. The model list is read live from
 [models.dev](https://models.dev), so new stealth models appear without an update.
@@ -672,6 +676,7 @@ MIT
 
 ## Changelog
 
+- 2026-12-12 — `free` uses only the models named in `STUNTMAN_MODEL`; a worker or model you name beats the default (0.19.1).
 - 2026-12-11 — `free` worker and `/free`: free models on OpenCode, Kilo, NVIDIA and OpenRouter, rotating when a limit is hit.
 - 2026-10-20 — Floor keeps background subagents after the parent's turn ends (0.15.1).
 - 2026-10-20 — `/dispatch`: floor `who` / `send` / `wait` / `spawn` verbs and the `dispatch-band` mod (crab crew band, `/crew` pane, `@project` routing).

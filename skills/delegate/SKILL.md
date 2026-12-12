@@ -40,8 +40,8 @@ across the list instead of sending everything to one backend:
 - **One unit:** the first listed worker that passes the probe below.
 - **Several units that touch different files:** give each to a different listed
   worker and run them in parallel.
-- **Scouts (step 0):** prefer a listed worker that is free or flat-rate; keep
-  the strongest model for the hardest unit.
+- **Scouts (step 0):** prefer a listed worker that is free or flat-rate (never
+  `free`, which refuses scouts); keep the strongest model for the hardest unit.
 - **A worker fails its probe, or two feedback rounds:** move the unit to the
   next listed worker once before you take it over (step 4).
 
@@ -51,7 +51,12 @@ worker ran each unit.
 
 **`free` in the list, or the user says to use free models:** give it every unit
 it can, up to four in parallel, before any paid or subscription worker. It
-chooses its own model, so set no `STUNTMAN_MODEL`.
+chooses its own model, so set no `STUNTMAN_MODEL` unless the user names one.
+
+**What the user says beats the default and the list.** Use the worker or models
+they name. "Don't use X" removes X for that task. For named free models set
+`STUNTMAN_WORKER=free` and `STUNTMAN_MODEL` to part of each name, separated by
+commas (`muse-ember,big-pickle`). For any other model use its own backend.
 
 **Probe before a large delegation.** Subscription workers run out without
 warning. Send a one-line prompt with the same `STUNTMAN_WORKER` /

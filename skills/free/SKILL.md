@@ -31,6 +31,8 @@ When the user says to use free models:
   parallel units land on different services.
 - Review every unit. Free and stealth models vary a lot; after two failed
   feedback rounds, move the unit to the next worker or do it yourself.
+- If the user names models, set `STUNTMAN_MODEL` to part of each name, separated
+  by commas. Only those are used.
 - There is no read-only mode, so do not use `free` for scouts.
 
 Free and stealth models may log prompts and train on them.

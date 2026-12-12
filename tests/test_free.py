@@ -119,6 +119,18 @@ class FreeWorkerTests(unittest.TestCase):
         self.assertEqual(out["model"], first["model"])
         self.assertEqual(out["session_id"], first["session_id"])
 
+    def test_named_models_are_the_only_ones_used(self):
+        self.env["STUNTMAN_MODEL"] = "iceman,openrouter/meta/muse-ember"
+        used = [self.stunt("exec", "x")["model"] for _ in range(3)]
+        self.assertEqual(set(used), {"opencode/iceman-free", "openrouter/meta/muse-ember-1.1:free"})
+
+    def test_a_named_model_that_is_not_free_is_reported(self):
+        self.env["STUNTMAN_MODEL"] = "opencode/paid"
+        out = self.stunt("exec", "x")
+        self.assertTrue(out["is_error"])
+        self.assertIn("no free model matches", out["result"])
+        self.assertFalse(self.argv_log.exists())
+
     def test_scout_is_refused(self):
         out = self.stunt("scout", "q")
         self.assertTrue(out["is_error"])

@@ -128,13 +128,13 @@ def rank(ref, info):
     return (1, 0, "".join(chr(255 - ord(c)) for c in info["released"]) or "\xff")
 
 
-def pick(models, tried, prefer=None):
+def pick(models, tried, prefer=None, named=False):
     """Next model: from the bucket that has waited longest, so parallel tasks spread out."""
     now = time.time()
     with state() as s:
         ready = [ref for ref, info in models.items()
                  if info["usable"] and ref not in tried
-                 and not any(t in ref for t in TOO_SMALL)
+                 and (named or not any(t in ref for t in TOO_SMALL))
                  and s["resting"].get(ref, 0) <= now and s["resting"].get(bucket(ref), 0) <= now]
         if not ready:
             return None
@@ -239,13 +239,17 @@ def penalise(ref, error, limited_buckets):
 
 def run(spec, session=None):
     models = discover()
+    # STUNTMAN_MODEL is the user naming models: use those and nothing else.
+    wanted = [w.strip() for w in os.environ.get("STUNTMAN_MODEL", "").split(",") if w.strip()]
+    if wanted:
+        models = {ref: info for ref, info in models.items() if any(w in ref for w in wanted)}
     with state() as s:
         prefer = s["sessions"].get(session) if session else None
     message, tried, notes, limited_buckets = spec, [], [], set()
     usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
     cost, result, ref = 0.0, None, None
     while len(tried) < MAX_ATTEMPTS:
-        ref = pick(models, tried, prefer)
+        ref = pick(models, tried, prefer, bool(wanted))
         if not ref:
             break
         tried.append(ref)
@@ -272,6 +276,9 @@ def run(spec, session=None):
             s["sessions"] = dict(list(s["sessions"].items())[-200:])
     elif notes:
         text = "free: no free model finished the task. " + "; ".join(notes)
+    elif wanted and not models:
+        text = (f"free: no free model matches STUNTMAN_MODEL={','.join(wanted)}. "
+                "Run `free-models` for names, or use that model's own worker.")
     elif any(m["usable"] for m in models.values()):
         text = "free: every connected free model is resting. Run `free-models` to see when they return."
     else:

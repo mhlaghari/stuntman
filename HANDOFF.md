@@ -7,6 +7,12 @@ CI green; Claude Code plugin updated to 0.19.0 on this Mac.
 - **Not released:** `shifts` (`bin/shifts`, `skills/shifts`, `tests/test_shifts.py`,
   its `install.sh` lines, dated 2026-12-05) is still uncommitted in the working tree.
 - Codex still has 0.18.0+codex installed (local marketplace on this folder).
+- `free` is now first in `STUNTMAN_WORKER_ORDER` (`~/.zshrc`, `~/.bash_profile`).
+  `STUNTMAN_WORKER=free` too (default for calls that name none).
+- 0.19.1, released 2026-12-12: `free` honours `STUNTMAN_MODEL` (it ignored it);
+  delegate skill says a named worker or model beats the default. Codex updated
+  from this folder (so it also has the unreleased `shifts` files).
+- **Next:** a large build test of the `free` worker; owner decides whether to release `shifts`.
 - `bin/free-models` (list / exec / resume), `STUNTMAN_WORKER=free` in `bin/stunt`,
   `skills/free`, delegate skill, `install.sh`, README, `tests/test_free.py` (7).
 - Live: three parallel tasks landed on three limits (OpenCode Muse Ember, OpenCode
