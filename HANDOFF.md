@@ -3,6 +3,10 @@
 ## Free worker built — 2026-12-11
 
 **Released as 0.19.0 on 2026-12-12**, together with the 0.18.0 work below.
+CI green; Claude Code plugin updated to 0.19.0 on this Mac.
+- **Not released:** `shifts` (`bin/shifts`, `skills/shifts`, `tests/test_shifts.py`,
+  its `install.sh` lines, dated 2026-12-05) is still uncommitted in the working tree.
+- Codex still has 0.18.0+codex installed (local marketplace on this folder).
 - `bin/free-models` (list / exec / resume), `STUNTMAN_WORKER=free` in `bin/stunt`,
   `skills/free`, delegate skill, `install.sh`, README, `tests/test_free.py` (7).
 - Live: three parallel tasks landed on three limits (OpenCode Muse Ember, OpenCode
