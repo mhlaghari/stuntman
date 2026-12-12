@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: Delegate implementation or read-only research to Stuntman's headless workers (Claude via proxy, opencode, Codex, Antigravity, or Muse). The current host plans, reviews the diff, verifies, and iterates. Use when asked to use Stuntman to delegate a task, send work or research to a stunt double, or run the delegate skill.
+description: Delegate implementation or read-only research to Stuntman's headless workers (Claude via proxy, opencode, Codex, Antigravity, Muse, or rotating free models). The current host plans, reviews the diff, verifies, and iterates. Use when asked to use Stuntman to delegate a task, send work or research to a stunt double, or run the delegate skill.
 ---
 
 # stuntman: plan → execute → review
@@ -17,8 +17,8 @@ STUNT="$STUNTMAN_ROOT/bin/stunt"
 ```
 
 Use `"$STUNT"` everywhere below. The worker backend is `$STUNTMAN_WORKER`
-(`claude` via local proxy — the default —, `opencode`, `codex`, `agy`, or
-`muse`).
+(`claude` via local proxy — the default —, `opencode`, `codex`, `agy`, `muse`,
+or `free`: free models that rotate when a limit is hit; see the free skill).
 
 If the user specifies a worker, set `STUNTMAN_WORKER` for every exec and resume
 call. Otherwise preserve their environment/default. Save the backend and any
@@ -49,6 +49,10 @@ Set `STUNTMAN_WORKER` on each call, plus `STUNTMAN_MODEL` when the entry has
 `=model`; an entry without one uses that backend's own default. Record which
 worker ran each unit.
 
+**`free` in the list, or the user says to use free models:** give it every unit
+it can, up to four in parallel, before any paid or subscription worker. It
+chooses its own model, so set no `STUNTMAN_MODEL`.
+
 **Probe before a large delegation.** Subscription workers run out without
 warning. Send a one-line prompt with the same `STUNTMAN_WORKER` /
 `STUNTMAN_MODEL` (`"$STUNT" exec "Reply with the single word ok."`). If it
@@ -69,6 +73,8 @@ the user which one you used.
 - Backend `agy`: check `agy --version`. If missing, tell the user to install
   Google Antigravity (the `agy` CLI ships with it; `agy install` wires the
   PATH) and stop.
+- Backend `free`: check `opencode --version`. `"$STUNTMAN_ROOT/bin/free-models"`
+  shows which services are connected.
 - Backend `muse`: check `muse --version`. If missing, tell the user to install
   Meta's Muse Code CLI and run `muse login`, then stop.
 

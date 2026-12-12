@@ -330,6 +330,67 @@ class CompatibilityTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, '')
 
+    def test_scaffold_adds_capabilities_block_and_stub_once(self):
+        self.scaffold()
+        self.scaffold()
+        text = (self.project / 'CLAUDE.md').read_text()
+        self.assertEqual(text.count('<!-- stuntman:capabilities:start -->'), 1)
+        self.assertIn('Check what exists before you say it is missing', text)
+        stub = (self.project / 'CAPABILITIES.md').read_text()
+        self.assertIn('| Capability | App | State | Proof', stub)
+
+    def test_already_scaffolded_project_gains_capabilities_block(self):
+        original = ('<!-- stuntman:scaffold:start -->\nExisting contract\n'
+                    '<!-- stuntman:scaffold:end -->\n')
+        (self.project / 'CLAUDE.md').write_text(original)
+        self.scaffold()
+        text = (self.project / 'CLAUDE.md').read_text()
+        self.assertTrue(text.startswith(original))
+        self.assertIn('stuntman:capabilities:start', text)
+
+    def test_existing_capabilities_file_is_left_untouched(self):
+        (self.project / 'CAPABILITIES.md').write_text('mine\n')
+        self.scaffold()
+        self.assertEqual((self.project / 'CAPABILITIES.md').read_text(), 'mine\n')
+
+    def test_capcheck_passes_clean_and_fails_on_missing_path_stale_row_and_big_handoff(self):
+        capcheck = ROOT / 'bin/capcheck'
+        self.assertEqual(run(capcheck, self.project).returncode, 0)  # no file: silent
+        (self.project / 'src').mkdir()
+        (self.project / 'src/real.rs').write_text('')
+        today = datetime.now().strftime('%Y-%m-%d')
+        header = '| Capability | App | State | Proof | Blocked on | Checked |\n|---|---|---|---|---|---|\n'
+        (self.project / 'CAPABILITIES.md').write_text(
+            header + f'| A | app | built | `src/real.rs`, `real.rs` | none | {today} |\n')
+        self.assertEqual(run(capcheck, self.project).returncode, 0)
+        (self.project / 'CAPABILITIES.md').write_text(
+            header + f'| A | app | built | `src/gone.rs` | none | {today} |\n'
+                     f'| B | app | built | `nowhere.rs` | none | {today} |\n'
+                     '| C | app | built | `src/real.rs` | none | 2020-01-01 |\n')
+        result = run(capcheck, self.project)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('src/gone.rs', result.stdout)
+        self.assertIn('nowhere.rs', result.stdout)
+        self.assertIn('checked', result.stdout)
+        (self.project / 'CAPABILITIES.md').write_text(
+            header + f'| A | app | built | `src/real.rs` | none | {today} |\n')
+        (self.project / 'HANDOFF.md').write_text('x' * 9000)
+        result = run(capcheck, self.project)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('HANDOFF.md is 9000 bytes', result.stdout)
+
+    def test_capabilities_hook_prints_file_only_where_it_exists(self):
+        hook = ROOT / 'hooks/capabilities-inject.sh'
+        payload = json.dumps({'cwd': str(self.project)})
+        self.assertEqual(run('bash', hook, input=payload).stdout, '')
+        (self.project / 'CAPABILITIES.md').write_text('| row |\n')
+        out = run('bash', hook, input=payload)
+        self.assertEqual(out.returncode, 0)
+        self.assertIn('| row |', out.stdout)
+        registered = json.loads((ROOT / 'hooks/hooks.json').read_text())['hooks']['SessionStart']
+        self.assertTrue(any('capabilities-inject.sh' in h['command']
+                            for entry in registered for h in entry['hooks']))
+
 
 if __name__ == '__main__':
     unittest.main()

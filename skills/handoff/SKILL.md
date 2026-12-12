@@ -18,6 +18,9 @@ in Claude Code, including any additional read-first documents listed there.
    - `HANDOFF.md` — the session baton: what the last session changed, the next
      step, gotchas. The primary "where we are."
    - `STATUS.md` — the board: built / in progress / planned.
+   - `CAPABILITIES.md` (if present) — what the project can already do, one row
+     per capability, with proof. Never call something missing, a gap or
+     spec-only until you have read its row and grepped the paths it names.
    - `SPEC.md` — the contract: what this is and where it's going. Build to it.
    - `STRATEGY.md` — the honest why / direction. Read before any big call.
    - `README.md` — what the project is and how to run it.
@@ -37,7 +40,9 @@ in Claude Code, including any additional read-first documents listed there.
 
 3. **Orient and confirm.** Give a short read-back: where the project stands and
    the next step you picked up from `HANDOFF.md`. Surface anything stale or
-   contradictory between the docs and the actual code/tree.
+   contradictory between the docs and the actual code/tree. Check the
+   `CAPABILITIES.md` rows against the code and against `TODO.md`/`HANDOFF.md`,
+   and flag any that disagree.
 
 4. **Continue the work** from that next step — unless the user redirects you.
 
@@ -45,6 +50,11 @@ in Claude Code, including any additional read-first documents listed there.
    (what changed, next step, gotchas), `STATUS.md` (refresh the board), and
    `README.md` (if the project's surface changed) — written for a reader with
    zero memory of this session. Never commit without explicit authorization.
+   Update the `CAPABILITIES.md` rows you changed, then run
+   `python3 "${CLAUDE_PLUGIN_ROOT}/bin/capcheck"` from the project root and fix
+   what it reports (missing paths, rows checked more than 14 days ago,
+   `HANDOFF.md` over 8 KB). If `HANDOFF.md` holds more than one session, move
+   the older entries to `docs/handoff-archive.md`, verbatim.
 
 ## Notes
 

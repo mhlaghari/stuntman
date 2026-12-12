@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Free models through opencode: list them, and run a task that rotates when one hits its limit.
+
+  free-models [list]                    free models per service, new ones marked
+  free-models exec "<spec>"             run on the next free model (stunt: STUNTMAN_WORKER=free)
+  free-models resume <session> "<text>" continue a session, rotating if its model is resting
+"""
+import contextlib
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+
+SERVICES = {"opencode": "OpenCode", "kilo": "Kilo", "nvidia": "NVIDIA", "openrouter": "OpenRouter"}
+CATALOG_URL = "https://models.dev/api.json"  # the catalog opencode itself reads
+CATALOG_MAX_AGE_S = 6 * 3600
+# Models with a daily limit of their own (opencode.ai/docs/console/models); the rest share their service's.
+OWN_LIMIT = ("opencode/muse-ember", "opencode/subq-savant")
+# Tried first, in this order. A starting guess about coding strength, not a benchmark.
+PREFER = ("muse-ember", "minimax-m3", "deepseek", "glm-5", "big-pickle", "glyph-cluster",
+          "tidepool", "seaglass", "iceman", "mimo", "nemotron-3-ultra", "flint")
+TOO_SMALL = ("toolcall", "lfm-", "gemma", "nano", "bolt")  # listed, never given work
+ROUTERS = ("openrouter/free", "kilo-auto")  # they pick a random model: last resort
+MAY_BILL = ("/openrouter/auto",)  # listed at zero price, but can route to a paid model
+MAX_ATTEMPTS = 6
+NEW_DAYS = 7
+
+HOME = Path.home() / ".stuntman"
+STATE = HOME / "free.json"
+
+
+@contextlib.contextmanager
+def state():
+    """Read-modify-write the shared state; parallel workers take turns."""
+    HOME.mkdir(parents=True, exist_ok=True)
+    with open(HOME / "free.lock", "w") as lock:
+        try:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except ImportError:
+            pass  # Windows: no lock; the worst case is two workers picking the same model.
+        try:
+            data = json.loads(STATE.read_text())
+        except (OSError, ValueError):
+            data = {}
+        for key in ("resting", "used", "seen", "sessions"):
+            data.setdefault(key, {})
+        yield data
+        tmp = STATE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data))
+        tmp.replace(STATE)
+
+
+def catalog():
+    cache = HOME / "models.json"
+    try:
+        if time.time() - cache.stat().st_mtime < CATALOG_MAX_AGE_S:
+            return json.loads(cache.read_text())
+    except (OSError, ValueError):
+        pass
+    try:
+        request = urllib.request.Request(CATALOG_URL, headers={"User-Agent": "stuntman"})
+        body = urllib.request.urlopen(request, timeout=20).read()
+        data = json.loads(body)
+        HOME.mkdir(parents=True, exist_ok=True)
+        cache.write_bytes(body)
+        return data
+    except (OSError, ValueError):
+        for path in (cache, Path.home() / ".cache/opencode/models.json"):
+            try:
+                return json.loads(path.read_text())
+            except (OSError, ValueError):
+                pass
+    return {}
+
+
+def connected():
+    """Model ids opencode can actually run with the keys it has."""
+    try:
+        out = subprocess.run(["opencode", "models"], capture_output=True, text=True,
+                             timeout=60, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    return {line.strip() for line in out.splitlines() if "/" in line}
+
+
+def discover():
+    """Every free, tool-capable model on our services: {id: {service, released, context, usable}}."""
+    usable = connected()
+    found = {}
+    data = catalog()
+    for service in SERVICES:
+        for name, m in ((data.get(service) or {}).get("models") or {}).items():
+            cost = m.get("cost") or {}
+            if cost.get("input") != 0 or cost.get("output") != 0:
+                continue
+            if not m.get("tool_call") or m.get("status") == "deprecated" or f"{service}/{name}".endswith(MAY_BILL):
+                continue
+            found[f"{service}/{name}"] = {"service": service, "released": m.get("release_date") or "",
+                                          "context": (m.get("limit") or {}).get("context") or 0}
+    # A model opencode offers as free before the catalog knows it.
+    for ref in usable:
+        service = ref.split("/", 1)[0]
+        if service in SERVICES and ref not in found and ref.endswith(("-free", ":free")):
+            found[ref] = {"service": service, "released": "", "context": 0}
+    for ref, info in found.items():
+        info["usable"] = ref in usable
+    return found
+
+
+def bucket(ref):
+    """Models in one bucket share one limit."""
+    return ref if ref.startswith(OWN_LIMIT) else ref.split("/", 1)[0]
+
+
+def rank(ref, info):
+    if any(r in ref for r in ROUTERS):
+        return (2, 0, "")
+    for i, name in enumerate(PREFER):
+        if name in ref:
+            return (0, i, "")
+    # Unknown models: newest first, so a fresh stealth model gets a turn early.
+    return (1, 0, "".join(chr(255 - ord(c)) for c in info["released"]) or "\xff")
+
+
+def pick(models, tried, prefer=None):
+    """Next model: from the bucket that has waited longest, so parallel tasks spread out."""
+    now = time.time()
+    with state() as s:
+        ready = [ref for ref, info in models.items()
+                 if info["usable"] and ref not in tried
+                 and not any(t in ref for t in TOO_SMALL)
+                 and s["resting"].get(ref, 0) <= now and s["resting"].get(bucket(ref), 0) <= now]
+        if not ready:
+            return None
+        if prefer in ready:
+            choice = prefer
+        else:
+            choice = min(ready, key=lambda r: (s["used"].get(bucket(r), 0), rank(r, models[r])))
+        s["used"][bucket(choice)] = now
+    return choice
+
+
+def rest(key, seconds):
+    with state() as s:
+        s["resting"][key] = max(s["resting"].get(key, 0), time.time() + seconds)
+
+
+def seconds_to_utc_midnight():
+    return 86400 - int(time.time()) % 86400
+
+
+def attempt(ref, message, session):
+    """One `opencode run`. Stops it as soon as it starts retrying a limit."""
+    command = ["opencode", "run", message, "--model", ref, "--format", "json", "--standalone"]
+    if session:
+        command += ["--session", session]
+    proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            text=True, errors="replace", start_new_session=True)
+
+    def stop():
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL) if os.name != "nt" else proc.kill()
+
+    def on_term(signum, frame):
+        stop()
+        sys.exit(143)
+
+    signal.signal(signal.SIGTERM, on_term)
+    out = {"session": session, "text": "", "error": None, "worked": False,
+           "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0},
+           "cost": 0.0}
+    try:
+        for line in proc.stdout:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            out["session"] = event.get("sessionID") or out["session"]
+            part = event.get("part") or {}
+            kind = event.get("type")
+            if part.get("type") == "text":
+                out["text"] = part.get("text", "")
+            elif part.get("type") == "tool":
+                out["worked"] = True
+            elif part.get("type") == "step-finish":
+                tokens, cache = part.get("tokens") or {}, (part.get("tokens") or {}).get("cache") or {}
+                u = out["usage"]
+                u["input_tokens"] += tokens.get("input", 0)
+                u["output_tokens"] += tokens.get("output", 0) + tokens.get("reasoning", 0)
+                u["cache_read_tokens"] += cache.get("read", 0)
+                u["cache_write_tokens"] += cache.get("write", 0)
+                out["cost"] += part.get("cost") or 0
+            if kind == "error":
+                out["error"] = event.get("error") or {"message": "unknown opencode error"}
+            elif kind == "retry":
+                error = event.get("error") or {}
+                limited = error.get("status") == 429
+                if (event.get("attempt") or 0) >= (3 if limited else 5):
+                    out["error"] = error
+                    stop()
+                    break
+        code = proc.wait()
+    finally:
+        stop()
+    if not out["error"] and (code != 0 or not out["session"]):
+        out["error"] = {"message": f"opencode exited {code} without a result"}
+    return out
+
+
+def penalise(ref, error, limited_buckets):
+    """Rest whatever this error says is used up; return a short reason."""
+    kind = error.get("type")
+    body = str((error.get("response") or {}).get("body") or "") + str(error.get("message") or "")
+    wait = (error.get("retryAfterMs") or 0) / 1000
+    if kind == "provider.free-limit":
+        rest(bucket(ref), wait or 3600)
+        return "free limit used up"
+    if "per-day" in body or "per day" in body:
+        rest(bucket(ref), wait or seconds_to_utc_midnight())
+        return "daily limit used up"
+    if error.get("status") == 429:
+        rest(ref, wait or 900)
+        # Two models of one bucket limited in the same run: it is the shared limit.
+        if bucket(ref) in limited_buckets:
+            rest(bucket(ref), 3600)
+        limited_buckets.add(bucket(ref))
+        return "rate limited"
+    rest(ref, 3600)
+    return str(error.get("message") or kind or "error")[:120]
+
+
+def run(spec, session=None):
+    models = discover()
+    with state() as s:
+        prefer = s["sessions"].get(session) if session else None
+    message, tried, notes, limited_buckets = spec, [], [], set()
+    usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
+    cost, result, ref = 0.0, None, None
+    while len(tried) < MAX_ATTEMPTS:
+        ref = pick(models, tried, prefer)
+        if not ref:
+            break
+        tried.append(ref)
+        print(f"free: trying {ref}", file=sys.stderr, flush=True)
+        result = attempt(ref, message, session)
+        for key in usage:
+            usage[key] += result["usage"][key]
+        cost += result["cost"]
+        if not result["error"]:
+            break
+        reason = penalise(ref, result["error"], limited_buckets)
+        notes.append(f"{ref}: {reason}")
+        print(f"free: {ref}: {reason}", file=sys.stderr, flush=True)
+        # Half-done work stays in the session, so the next model continues it.
+        if result["worked"] and result["session"]:
+            session = result["session"]
+            if not message.startswith("The previous model"):
+                message = "The previous model stopped partway. Check what is already done, then finish this task:\n\n" + spec
+    ok = bool(result) and not result["error"]
+    if ok:
+        text = result["text"]
+        with state() as s:
+            s["sessions"][result["session"]] = ref
+            s["sessions"] = dict(list(s["sessions"].items())[-200:])
+    elif notes:
+        text = "free: no free model finished the task. " + "; ".join(notes)
+    elif any(m["usable"] for m in models.values()):
+        text = "free: every connected free model is resting. Run `free-models` to see when they return."
+    else:
+        text = "free: no free model is connected. Run `opencode auth login` and add a service."
+    print(json.dumps({"backend": "free", "model": ref if ok else None,
+                      "session_id": result["session"] if result else session, "result": text,
+                      "is_error": not ok, "usage": usage, "cost_usd": round(cost, 6), "tried": tried}))
+    return 0 if ok else 1
+
+
+def show():
+    models = discover()
+    now = time.time()
+    with state() as s:
+        first_run = not s["seen"]
+        for ref in models:
+            # 0 = already there the first time we looked, so not news.
+            s["seen"].setdefault(ref, 0 if first_run else now)
+        seen, resting = dict(s["seen"]), dict(s["resting"])
+    recent = datetime.fromtimestamp(now - 14 * 86400, timezone.utc).strftime("%Y-%m-%d")
+    for service, title in SERVICES.items():
+        refs = sorted((r for r in models if models[r]["service"] == service),
+                      key=lambda r: rank(r, models[r]))
+        ready = any(models[r]["usable"] for r in refs)
+        hint = "" if ready else f"  — not connected: opencode auth login {service}"
+        print(f"\n{title} ({len(refs)} free){hint}")
+        for ref in refs:
+            new = now - seen[ref] < NEW_DAYS * 86400 or models[ref]["released"] >= recent
+            until = max(resting.get(ref, 0), resting.get(bucket(ref), 0))
+            notes = []
+            if until > now:
+                notes.append("resting until " + time.strftime("%a %H:%M", time.localtime(until)))
+            if any(t in ref for t in TOO_SMALL):
+                notes.append("small, not used")
+            if ready and not models[ref]["usable"]:
+                notes.append("not offered to your account")
+            print(f"  {'NEW ' if new else '    '}{ref.split('/', 1)[1]}" + (f"  ({', '.join(notes)})" if notes else ""))
+    if not models:
+        print("\nCould not load the model list. Check your connection.")
+        return 1
+    return 0
+
+
+def main(argv):
+    verb = argv[0] if argv else "list"
+    if verb == "list" and len(argv) <= 1:
+        return show()
+    if verb == "exec" and len(argv) == 2:
+        return run(argv[1])
+    if verb == "resume" and len(argv) == 3:
+        return run(argv[2], argv[1])
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

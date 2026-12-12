@@ -1,7 +1,7 @@
 {
   "name": "stuntman",
   "description": "Plan and review in Claude Code or Codex, delegate to five worker backends, keep project memory, and watch agents on the live floor.",
-  "version": "0.17.0+codex.20261130103028",
+  "version": "0.19.0+codex.20261212100000",
   "author": {
     "name": "mhlaghari",
     "email": "mhlaghari@gmail.com"

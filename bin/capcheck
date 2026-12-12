@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""stuntman capcheck: keep CAPABILITIES.md honest without a model.
+
+Checks, in the project root (default: current directory):
+  1. every backticked path in a table row exists (a path with a "/" is resolved
+     from the root; a bare file name such as `sheets.rs` must exist somewhere in
+     the project; `../x` is resolved from the root, so sibling apps work),
+  2. no row's `Checked` date is older than 14 days,
+  3. HANDOFF.md is at most 8 KB.
+
+It only reads files and the date. It never touches a Keychain, a data folder or
+the network. Exit 0 when clean, 1 when it found problems, 2 for bad usage.
+Silent and exit 0 when the project has no CAPABILITIES.md.
+"""
+import datetime
+import os
+import re
+import sys
+
+STALE_DAYS = 14
+HANDOFF_MAX = 8 * 1024
+SKIP_DIRS = {'.git', 'node_modules', 'target', 'vendor', '.venv', '__pycache__', 'out', 'build'}
+EXTENSIONS = (
+    '.rs', '.py', '.ts', '.tsx', '.js', '.mjs', '.jsx', '.md', '.toml', '.json', '.sh', '.swift',
+    '.yml', '.yaml', '.html', '.css', '.sql', '.plist', '.c', '.go',
+)
+BARE_NAMES = {'Dockerfile', 'Makefile'}
+
+
+def looks_like_path(token):
+    if ' ' in token or '|' in token or any(c in token for c in '*<>(){}$=:'):
+        return False
+    if token.startswith('/') or token.startswith('-'):
+        return False
+    if token.endswith('/'):
+        return '/' in token.rstrip('/') or token.rstrip('/') in {'docs', 'crates', 'agents', 'scripts', 'tests', 'box'}
+    base = os.path.basename(token)
+    return base in BARE_NAMES or base.endswith(EXTENSIONS)
+
+
+def index_names(root):
+    names = set()
+    for current, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        names.update(files)
+        names.update(dirs)
+    return names
+
+
+def table_rows(text):
+    for number, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if not stripped.startswith('|') or set(stripped) <= set('|-: '):
+            continue
+        # split on pipes that are not escaped as \|
+        cells = [c.strip() for c in re.split(r'(?<!\\)\|', stripped.strip('|'))]
+        yield number, cells
+
+
+def check(root):
+    problems = []
+    cap = os.path.join(root, 'CAPABILITIES.md')
+    if not os.path.isfile(cap):
+        return problems
+    text = open(cap, encoding='utf-8').read()
+    names = None
+    today = datetime.date.today()
+    for number, cells in table_rows(text):
+        if not cells or cells[0].lower() == 'capability':
+            continue
+        label = cells[0][:40]
+        for cell in cells[1:]:
+            for token in re.findall(r'`([^`]+)`', cell.replace('\\|', '|')):
+                if not looks_like_path(token):
+                    continue
+                if '/' in token.rstrip('/'):
+                    if not os.path.exists(os.path.normpath(os.path.join(root, token))):
+                        problems.append(f'CAPABILITIES.md:{number} "{label}": path not found: {token}')
+                else:
+                    if names is None:
+                        names = index_names(root)
+                    if token.rstrip('/') not in names:
+                        problems.append(f'CAPABILITIES.md:{number} "{label}": file not found anywhere in the project: {token}')
+        date = re.search(r'\d{4}-\d{2}-\d{2}', cells[-1])
+        if date:
+            try:
+                age = (today - datetime.date.fromisoformat(date.group(0))).days
+            except ValueError:
+                age = 0
+            if age > STALE_DAYS:
+                problems.append(f'CAPABILITIES.md:{number} "{label}": checked {age} days ago; re-check it against the code')
+    handoff = os.path.join(root, 'HANDOFF.md')
+    if os.path.isfile(handoff) and os.path.getsize(handoff) > HANDOFF_MAX:
+        problems.append(f'HANDOFF.md is {os.path.getsize(handoff)} bytes (limit {HANDOFF_MAX}); move older entries to docs/handoff-archive.md')
+    return problems
+
+
+def main(argv):
+    if len(argv) > 2 or (len(argv) == 2 and argv[1] in ('-h', '--help')):
+        print(__doc__.strip())
+        return 2 if len(argv) > 2 else 0
+    root = os.path.abspath(argv[1] if len(argv) == 2 else os.getcwd())
+    if not os.path.isdir(root):
+        print(f'capcheck: no such directory: {root}', file=sys.stderr)
+        return 2
+    problems = check(root)
+    for problem in problems:
+        print(problem)
+    return 1 if problems else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

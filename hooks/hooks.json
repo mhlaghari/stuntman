@@ -28,6 +28,17 @@
         "hooks": [
           {
             "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/capabilities-inject.sh\"",
+            "timeout": 5
+          }
+        ],
+        "description": "In projects with a CAPABILITIES.md only: print it at session start (capped at 12 KB) so the agent checks what exists before saying a feature is missing. Fails open.",
+        "id": "stuntman:capabilities-inject"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/floor-hook\"",
             "timeout": 3
           }

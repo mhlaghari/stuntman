@@ -33,6 +33,12 @@ Idempotent and non-destructive. It:
   why) — each only if missing. Each self-declares as a living doc. `HANDOFF.md`
   and `STATUS.md` are snapshots, not logs: each session rewrites them (under 80
   and 120 lines) and moves anything older to `docs/handoff-archive.md`.
+- writes a capabilities block (`<!-- stuntman:capabilities:start … end -->`) to
+  the same instruction file(s), once, and creates `CAPABILITIES.md` if missing:
+  a table of what the project can already do (capability, app, state, proof
+  path, blocked on, checked date). The block tells every session to read a row
+  and grep its paths before saying something is missing. It is a separate block
+  so projects scaffolded earlier gain it on a rerun.
 - appends or refreshes a managed agent roster block
   (`<!-- stuntman:agents:start … end -->`) in the same instruction file(s) —
   one full inventory snapshot shared by every selected host. Rerunning
@@ -63,6 +69,11 @@ Idempotent and non-destructive. It:
      The critical version, not a pitch. If you can't assess honestly yet, say what
      you'd need to.
    - **`STATUS.md`** — the board: **Built** / **In progress** / **Planned** / **Blockers**.
+   - **`CAPABILITIES.md`** — one row per capability: integrations, engines,
+     tools, screens, apps. State is one of `live`, `built`, `partial`, `spec`,
+     `none`, `off`. Every row needs a proof path that exists (grep for it, never
+     guess) and a `Checked` date. At most 60 rows; no history or plans. Then run
+     `python3 "${CLAUDE_PLUGIN_ROOT}/bin/capcheck"` and fix what it reports.
    - **`HANDOFF.md`** — the baton: **What changed this session**, **Verified**
      (commands run and their results, what is unverified, committed or not), the
      **Next step**, **Gotchas**, dated.

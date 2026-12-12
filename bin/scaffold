@@ -4,11 +4,13 @@
 # Idempotently, and without clobbering anything, it:
 #   - writes a contract into CLAUDE.md (a read-first list + before-you-stop rules),
 #   - writes a reply-style block into CLAUDE.md (plain, short answers), once,
+#   - writes a capabilities block (check CAPABILITIES.md before saying something is missing), once,
 #   - creates the living docs it references, each only if it doesn't exist:
 #       HANDOFF.md    the session baton  (what changed, next step, gotchas)
 #       STATUS.md     the board          (built / in progress / planned)
 #       SPEC.md       the contract       (what it is, principles, where it's going)
 #       STRATEGY.md   the honest why     (assessment, direction)
+#       CAPABILITIES.md  what exists, one row per capability with proof
 #
 # CLAUDE.md auto-loads every session, so the contract is always in context: each
 # session reads the docs first and keeps them current. Resume with /handoff.
@@ -34,6 +36,7 @@ command -v python3 >/dev/null 2>&1 || { echo "error: python3 is required for the
 START="<!-- stuntman:scaffold:start -->"
 OLD_START="<!-- stuntman:handoff:start -->"   # pre-0.5 marker
 STYLE_START="<!-- stuntman:style:start -->"
+CAP_START="<!-- stuntman:capabilities:start -->"
 
 # CLAUDE.md contract — quoted heredoc so backticks in the body stay literal.
 emit_block() {
@@ -52,7 +55,7 @@ These are **living documents** — read them first, keep them current.
 
 **Before you stop — end of every session:**
 - Always update `HANDOFF.md` (what changed, how it was verified, next step, gotchas) and `STATUS.md` (refresh the board).
-- Rewrite them, don't append. `HANDOFF.md` holds the latest session only, under 80 lines; `STATUS.md` stays under 120. Move anything older to `docs/handoff-archive.md`, which is never read at session start.
+- Rewrite them, don't append. `HANDOFF.md` holds the latest session only, under 80 lines and 8 KB; `STATUS.md` stays under 120. Move anything older to `docs/handoff-archive.md`, which is never read at session start.
 - Update `SPEC.md`, `STRATEGY.md`, or `README.md` whenever the change touched what they cover — and add a dated changelog line.
 - Never commit without explicit user authorization.
 
@@ -78,6 +81,17 @@ Plain and short. This covers chat replies, not code, commits, or docs.
 - Ask only when a wrong guess would be costly. Ask one question.
 - Keep code, commands, paths, errors, and numbers exact.
 <!-- stuntman:style:end -->
+EOF
+}
+
+# Capabilities rule — written once, separately, so projects scaffolded earlier gain it too.
+emit_capabilities() {
+cat <<'EOF'
+<!-- stuntman:capabilities:start -->
+## Check what exists before you say it is missing
+
+`CAPABILITIES.md` lists what the project can already do, one row per capability, with the file or command that proves it. Before you say a feature, app or integration is missing, a gap or spec-only, read its row and grep the paths it names, then quote the row or file in your answer. If it has no row, search the code and `docs/` before answering, then add the row. When you build, connect, break or remove a capability, update its row in the same change.
+<!-- stuntman:capabilities:end -->
 EOF
 }
 
@@ -110,6 +124,12 @@ if grep -qF "$STYLE_START" "$CONTRACT_PATH"; then
 else
   { printf '\n'; emit_style; } >> "$CONTRACT_PATH"
   echo "• appended reply-style block to $CONTRACT"
+fi
+if grep -qF "$CAP_START" "$CONTRACT_PATH"; then
+  echo "• $CONTRACT already has the capabilities block — left as-is"
+else
+  { printf '\n'; emit_capabilities; } >> "$CONTRACT_PATH"
+  echo "• appended capabilities block to $CONTRACT"
 fi
 done
 
@@ -234,6 +254,23 @@ _The calls you're not ready to make yet._
 
 ## Changelog
 - _(date)_ — created.
+EOF
+
+# 7. CAPABILITIES.md — what exists
+make "$DIR/CAPABILITIES.md" "CAPABILITIES.md" <<'EOF'
+# CAPABILITIES
+
+_What this project can already do, with proof — a **living doc**. Read it before
+you say anything is missing. Update a row in the same change that builds,
+connects, breaks or removes the capability. One phrase per cell, no history, no
+plans, no secrets. Keep it under 60 rows._
+
+**State:** `live` used for real · `built` merged, not used live · `partial` some
+layers only (say which in Proof) · `spec` a spec exists, no code · `none` not
+started · `off` exists only in an archived app.
+
+| Capability | App | State | Proof (path or command) | Blocked on | Checked |
+|---|---|---|---|---|---|
 EOF
 
 echo "✓ project-memory system scaffolded in $DIR"

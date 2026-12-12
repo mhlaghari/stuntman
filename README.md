@@ -513,6 +513,24 @@ check their recent results before assuming the notes or graph are current.
 
 ## Free models, routing, and Windows
 
+### The free worker
+
+`STUNTMAN_WORKER=free` runs each task on a free model through `opencode`, and
+moves to the next model when a limit is hit. Parallel tasks spread across
+separate limits.
+
+```bash
+opencode auth login kilo        # once per service you want: kilo, nvidia, openrouter
+free-models                     # what is free now; new models are marked NEW
+STUNTMAN_WORKER=free stunt exec "<spec>"
+```
+
+OpenCode's own free models need no key. The model list is read live from
+[models.dev](https://models.dev), so new stealth models appear without an update.
+A model that hits its limit rests until the service's reset time
+(`~/.stuntman/free.json`). Free models may log your prompts and train on them.
+
+
 Claude Code with Fable or Codex with Astra can plan and review while OpenCode
 executes through the existing Stuntman wrapper. Discover models with
 `opencode models`, check the provider's current price, then pin the exact ID:
@@ -654,6 +672,7 @@ MIT
 
 ## Changelog
 
+- 2026-12-11 — `free` worker and `/free`: free models on OpenCode, Kilo, NVIDIA and OpenRouter, rotating when a limit is hit.
 - 2026-10-20 — Floor keeps background subagents after the parent's turn ends (0.15.1).
 - 2026-10-20 — `/dispatch`: floor `who` / `send` / `wait` / `spawn` verbs and the `dispatch-band` mod (crab crew band, `/crew` pane, `@project` routing).
 - 2026-09-14 — Floor is live-only: removed Demo World, added status visibility filters with Show all and Showing N of M counter.

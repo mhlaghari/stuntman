@@ -87,7 +87,20 @@ if [ -f "$page" ]; then
   fi
 fi
 
+# CAPABILITIES.md must stay true: missing paths, rows checked >14 days ago, HANDOFF.md over 8 KB.
+cap_reason=""
+if [ -f CAPABILITIES.md ] && [ -f "${CLAUDE_PLUGIN_ROOT:-$(dirname "$0")/..}/bin/capcheck" ]; then
+  cap_out="$(python3 "${CLAUDE_PLUGIN_ROOT:-$(dirname "$0")/..}/bin/capcheck" "$proj" 2>/dev/null | head -8)"
+  if [ -n "$cap_out" ]; then
+    cap_reason="stuntman: CAPABILITIES.md / HANDOFF.md need attention: $(printf '%s' "$cap_out" | tr '\n' ';'). Fix the rows against the code (or move old HANDOFF entries to docs/handoff-archive.md), then stop again."
+  fi
+fi
+
 reason="$handoff_reason"
+if [ -n "$cap_reason" ]; then
+  [ -n "$reason" ] && reason="$reason "
+  reason="${reason}${cap_reason}"
+fi
 if [ -n "$vault_reason" ]; then
   [ -n "$reason" ] && reason="$reason "
   reason="${reason}${vault_reason}"

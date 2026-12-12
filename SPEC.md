@@ -94,6 +94,9 @@ judgment + a surgical fix; **pick the cheapest worker that lands _close_**; veri
 (never "tags present"); feedback style scales with worker tier; own the cost accounting (provider rates).
 
 ## Changelog
+
+- 2026-12-11 — `free` worker: rotates free models on OpenCode, Kilo, NVIDIA and OpenRouter through `opencode`, resting a limit until it resets; never selects a paid model; `/free` lists what is free and new.
+- 2026-12-02 — Project memory gains `CAPABILITIES.md` (what exists, one row per capability with proof): scaffold writes a stub and a separate capabilities block in the instruction file, `bin/capcheck` checks it, a SessionStart hook prints it, the Stop guard runs capcheck. Reason: an agent skimmed a 97 KB HANDOFF.md and called built features missing. Version 0.18.0.
 - 2026-11-30 — `bin/stunt` refuses, at the start of a run, a `claude` or `opencode` worker whose model runs on this computer while macOS reports battery power (`bin/stuntman_power.py`; `STUNTMAN_ON_BATTERY=allow` turns it off). Models on another machine are never refused. Released in 0.17.0.
 - 2026-10-20 — `/dispatch`: one dispatcher session prompts each project's agent through new floor verbs (`who`, `send`, `wait`, `spawn`). Sending reuses the floor's tmux guard unchanged. New `dispatch-band` mod: pixel crab crew above the prompt and `@project` routing without a model call.
 - 2026-11-15 — 0.16.0: `bin/stunt` gains a guard (`bin/stuntman_guard.py`: timeout, always one JSON line, `~/.stuntman/ledger.jsonl`), backend validation and a read-only `scout` verb. `usages` reads Codex through `codex-window` and shows a passed reset as unknown, not 0% (principle 4). worker-meter finds `usages` on plugin installs. The floor drops any session silent for 6 h. Offline CI added. From the three-model review in `docs/review-2026-11-15.md`.
@@ -109,3 +112,4 @@ judgment + a surgical fix; **pick the cheapest worker that lands _close_**; veri
 - 2026-09-05 — Added Codex as an orchestrator host; shared skills and independent worker selection, explicit quota/scheduling limits, dual memory contracts.
 - 2026-06-29 — v2 "Film Crew" direction validated via the Milky Way bake-off; design principles locked.
 - 2026-06-19 — created. The v0.6 four-command shape + load-bearing principles.
+- 2026-12-12 — Released 0.19.0: the free worker and the 0.18.0 capabilities file.

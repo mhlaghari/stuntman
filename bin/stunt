@@ -23,6 +23,9 @@
 #             GPT-OSS — see `agy models`). Passes --add-dir "$PWD" because agy otherwise
 #             works in its own scratch workspace (~/.gemini/antigravity-cli/scratch)
 #             instead of the project directory.
+#   free      free models on OpenCode, Kilo, NVIDIA and OpenRouter, run through opencode;
+#             moves to the next one when a limit is hit (bin/free-models; STUNTMAN_MODEL
+#             is ignored).
 #   muse      `muse exec` — Meta's Muse Code CLI, no proxy needed. Reuses the user's own
 #             `muse login` (Meta account). Runs with --approval-mode never but keeps
 #             muse's OS sandbox ON (filesystem/network sandboxing, like codex's
@@ -31,7 +34,7 @@
 #             usage reports zeros.
 #
 # Env:
-#   STUNTMAN_WORKER      claude | opencode | codex | agy | muse     (default: claude)
+#   STUNTMAN_WORKER      claude | opencode | codex | agy | muse | free   (default: claude)
 #   STUNTMAN_MODEL       claude: id from the proxy's /v1/models; opencode: provider/model;
 #                        codex: a model id accepted by `codex exec -m`;
 #                        agy: an id from `agy models` (e.g. gemini-4-neon-high);
@@ -50,9 +53,9 @@ set -o pipefail
 BACKEND="${STUNTMAN_WORKER:-claude}"
 
 case "$BACKEND" in
-  claude|opencode|codex|agy|muse) ;;
+  claude|opencode|codex|agy|muse|free) ;;
   *)
-    python3 -c 'import json, sys; print(json.dumps({"backend": sys.argv[1], "session_id": None, "result": "stunt: unknown STUNTMAN_WORKER %r; use claude, opencode, codex, agy or muse" % sys.argv[1], "is_error": True, "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}, "cost_usd": 0}))' "$BACKEND"
+    python3 -c 'import json, sys; print(json.dumps({"backend": sys.argv[1], "session_id": None, "result": "stunt: unknown STUNTMAN_WORKER %r; use claude, opencode, codex, agy, muse or free" % sys.argv[1], "is_error": True, "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}, "cost_usd": 0}))' "$BACKEND"
     exit 2
     ;;
 esac
@@ -83,6 +86,12 @@ fi
 if [ "${STUNTMAN_GUARDED:-}" != "1" ] && { [ "${1:-}" = exec ] || [ "${1:-}" = resume ] || [ "${1:-}" = scout ]; }; then
   STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
   exec python3 "${STUNT_PATH%/*}/stuntman_guard.py" "$STUNT_PATH" "$BACKEND" "$@"
+fi
+
+# The free worker picks its own models; scout falls through to the refusal below.
+if [ "$BACKEND" = "free" ] && { [ "${1:-}" = exec ] || [ "${1:-}" = resume ]; }; then
+  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+  exec python3 "${STUNT_PATH%/*}/free-models" "$@"
 fi
 
 claude_invoke() {

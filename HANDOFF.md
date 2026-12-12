@@ -1,5 +1,33 @@
 # HANDOFF
 
+## Free worker built — 2026-12-11
+
+**Released as 0.19.0 on 2026-12-12**, together with the 0.18.0 work below.
+- `bin/free-models` (list / exec / resume), `STUNTMAN_WORKER=free` in `bin/stunt`,
+  `skills/free`, delegate skill, `install.sh`, README, `tests/test_free.py` (7).
+- Live: three parallel tasks landed on three limits (OpenCode Muse Ember, OpenCode
+  shared, OpenRouter), all wrote their file, $0; resume worked.
+- opencode 2.4.3 on 429: `provider.free-limit` exits at once with `retryAfterMs`;
+  a plain `provider.rate-limit` retries with backoff, so the worker kills it at
+  attempt 3. Both observed against a fake local server, not a real exhausted limit.
+- Limits: OpenCode free models share one daily counter per IP except Muse Ember and
+  SubQ Savant; OpenRouter `:free` share 50/day (1000 after $10); Kilo 200/h per IP.
+- `PREFER` order in `bin/free-models` is a guess, not benchmarked.
+- Next: owner runs `opencode auth login kilo` and `... nvidia`, then one live run on
+  each.
+- `test_legacy_installer...` timed out once (20 s) under load; passed on rerun.
+
+## Capabilities file against skimmed handoffs — 2026-12-02
+
+**What changed (0.18.0, released inside 0.19.0):** an agent skimmed l-agents' 97 KB `HANDOFF.md` and called Composio and Google Sheets missing when both were built. Opus advised; implemented here.
+- `bin/scaffold`: writes a `CAPABILITIES.md` stub (only if missing) and a separate `stuntman:capabilities` block in the instruction file, so projects scaffolded earlier gain the rule on a rerun. HANDOFF rule now says 80 lines and 8 KB.
+- `bin/capcheck` (new, stdlib Python): every backticked path in a table row exists (bare names are searched in the project), no row checked over 14 days ago, `HANDOFF.md` at most 8 KB. Silent when there is no `CAPABILITIES.md`. It never touches a Keychain or data folder.
+- `hooks/capabilities-inject.sh` (new, SessionStart, capped at 12 KB) and `hooks/handoff-guard.sh` runs capcheck and adds its findings to the one-time stop nudge.
+- Skills `handoff` and `scaffold` read, flag and update the file. `install.sh` ships `capcheck`.
+- Verified: `python3 -m unittest tests.test_compatibility` (29 pass, 5 new); capcheck clean on `../l-agents` (it caught one wrong path of mine).
+
+## Previous entry (kept: still unreleased work below)
+
 ## On battery, refuse workers that run on this Mac — 2026-11-30
 
 **What changed (released as 0.17.0):** Hamza asked for it after a claude worker ran
@@ -18,14 +46,12 @@
 - The delegate skill runs the plugin's own copy, so the Claude 0.14.0 and Codex
   0.16.0 copies got the same block by hand first; updating both plugins to 0.17.0
   replaces it.
-- Owner's setup, outside this repo: free-claude-code 1.2.41 → 6.19.58. The claude
-  worker's `MODEL` is now a custom provider, the DGX. `~/.local/bin/fcc-dgx`
-  starts the proxy: key from Keychain, in memory only, bound to 127.0.0.1.
-  `~/.claude-stuntman/settings.json` caps output at 32768 tokens, the DGX's limit.
-  Verified: exec, resume and the 0.14.0 plugin copy. Rollback: reinstall commit
-  `2b70e26` and restore `~/.fcc/.env.bak-20261130-dgx`.
-- Gotcha: the proxy is not started at login. After a reboot run `fcc-dgx`; started
-  with plain `fcc-server`, the claude worker fails instead of using the Mac.
+- Owner's setup: a DGX route for the claude worker (free-claude-code 6.19.58 and a
+  `fcc-dgx` launcher) was built, tested and then removed the same day at his
+  request. free-claude-code is back on 1.2.41 (`2b70e26`) with its original
+  `~/.fcc/.env`. The proxy is stopped, so the claude worker returns an error until
+  `fcc-server` is started; its model is then local Qwen again.
+- Gotcha: free-claude-code 6 rewrites `~/.fcc/.env` and drops settings. Back it up.
 - Deleted `bin/floor 2`, `bin/floor-hook 2` and `skills/floor/SKILL 2.md`: byte for
   byte the versions in `9c788d3`. The qwen experiment note is still untracked.
 - Next: nothing required. A custom free-claude-code provider on localhost is not
