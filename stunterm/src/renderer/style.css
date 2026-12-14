@@ -1,0 +1,88 @@
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: #1e1e1e;
+  color: #d4d4d4;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+#topbar {
+  padding: 6px 12px;
+  background: #5a1e1e;
+  color: #ffb4b4;
+}
+
+#topbar[hidden] { display: none; }
+
+#content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+#sidebar {
+  width: 260px;
+  min-width: 260px;
+  overflow-y: auto;
+  border-right: 1px solid #333333;
+  padding: 8px 0;
+}
+
+#main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #777777;
+}
+
+.project {
+  padding: 8px 12px 2px;
+  font-weight: 600;
+  color: #569cd6;
+}
+
+.row {
+  padding: 4px 12px;
+}
+
+.row .head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.row .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row .state {
+  color: #6a9955;
+  white-space: nowrap;
+}
+
+.row.blocked {
+  background: #4d3a00;
+}
+
+.row.blocked .state {
+  color: #e2c08d;
+}
+
+.row.grey {
+  opacity: 0.45;
+}
+
+.note {
+  color: #e2c08d;
+}
