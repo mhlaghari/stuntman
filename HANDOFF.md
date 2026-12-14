@@ -1,23 +1,32 @@
 # HANDOFF
 
-## Stunterm issues: rules, store, CLI — 2026-12-14
+## Stunterm issues: rules, store, CLI, shell routing — 2026-12-14
 
-**Branch `feat/stunterm-issues`, uncommitted.** Plan:
-`docs/superpowers/plans/2026-12-14-stunterm-issues-cli.md`; tasks 1–3 done,
-task 4 (`bin/stunt`/`stunt.cmd` routing, install.sh, README/docs) not started.
+**Branch `feat/stunterm-issues`. Tasks 1–3 committed there; task 4 done in
+the working tree. Nothing pushed; `install.sh` not run.** Plan:
+`docs/superpowers/plans/2026-12-14-stunterm-issues-cli.md`.
 - `bin/stuntman_issue_rules.py`: pure move rules (`apply`, `Card`, `Refused`).
 - `bin/stuntman_issues.py`: SQLite store (WAL, one writer), project identity
   (subfolder/worktree/submodule aware), and the `stunt issue` CLI: `actor()`
   (owner only at an interactive prompt unless `STUNTERM_ACTOR=owner`), verbs
   add/list/show/comment/review/block/move/assign/edit/delete, one-line refusals
   (`stunt issue: <why>`, exit 1), usage exit 2, UTF-8 stdout/stderr.
-- Tests: 3 rules + 13 store + 5 CLI, all pass on Windows (Python 3.13).
+- Task 4: `bin/stunt` routes `issue` before any backend check or power guard;
+  new `bin/stunt.cmd` (CRLF) runs `issue` from cmd/PowerShell and refuses any
+  other verb (exit 2); `main()` ignores a leading `issue` argument;
+  `install.sh` ships `stuntman_issue_rules.py`, `stuntman_issues.py`,
+  `stunt.cmd`; README/SPEC/HANDOFF/STATUS updated.
+- Fixed in `bin/stunt` (kept LF): the `STUNT_PATH` python snippet now prints
+  forward slashes (`replace(os.sep, "/")`) — on Windows `realpath` returns
+  backslashes, so `${STUNT_PATH%/*}` never stripped the file name.
+- Tests: 3 rules + 13 store + 7 CLI, all pass on Windows (Python 3.13).
 - Gotcha: a test helper method named `run` breaks `unittest` on Python 3.11+
   (`TestCase.run` exists and `__call__` delegates to it); the CLI tests use a
   module-level `run()`.
 - Gotcha: inside a submodule `git rev-parse --git-common-dir` is
   `<parent>/.git/modules/<name>`; `project_root` uses `--show-toplevel` there.
-- Next: owner authorizes the commit (`feat: stunt issue command`), then task 4.
+- Next: owner authorizes the task 4 commit (`feat: stunt issue on bash and
+  Windows, docs`).
 
 ## First real use of `free` — 2026-12-12 (Pencil Garden)
 - Three units on free OpenCode models, $0, all passed review. OpenRouter Muse

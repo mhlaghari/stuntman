@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,6 +91,58 @@ class TestIssueCli(unittest.TestCase):
             r = run("show", bad)
             self.assertEqual(r.returncode, 1)
             self.assertNotIn("Traceback", r.stderr)
+
+    def test_stunt_routes_issue_without_a_worker(self):
+        bash = shutil.which("bash")
+        self.assertIsNotNone(bash, "bash not found")
+        environ = dict(os.environ)
+        for name in ("CLAUDECODE", "STUNTERM_ISSUE", "STUNTERM_ACTOR", "HC_TERMINAL_ID"):
+            environ.pop(name, None)
+        environ["STUNTMAN_WORKER"] = "nonsense"
+        environ["STUNTERM_HOME"] = str(self.tmp / "bash-home")
+        result = subprocess.run(
+            [bash, "bin/stunt", "issue", "list"],
+            cwd=str(REPO),
+            check=False,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env=environ,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipIf(os.name != "nt", "stunt.cmd is Windows-only")
+    def test_stunt_cmd_issue(self):
+        cmd = str(BIN / "stunt.cmd")
+        proj = self.tmp / "cmd-proj"
+        proj.mkdir()
+        environ = dict(os.environ)
+        for name in ("CLAUDECODE", "STUNTERM_ISSUE", "STUNTERM_ACTOR", "HC_TERMINAL_ID"):
+            environ.pop(name, None)
+        environ["STUNTERM_HOME"] = str(self.tmp / "cmd-home")
+
+        def run_cmd(*args):
+            return subprocess.run(
+                ["cmd", "/c", cmd, *args],
+                cwd=str(proj),
+                check=False,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                env=environ,
+                timeout=120,
+            )
+
+        made = run_cmd("issue", "add", "two words")
+        self.assertEqual(made.returncode, 0, made.stderr)
+        listed = run_cmd("issue", "list")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("two words", listed.stdout)
+        refused = run_cmd("exec", "x")
+        self.assertEqual(refused.returncode, 2)
 
     def test_agent_cannot_edit(self):
         made = json.loads(run("add", "x", "--json").stdout)

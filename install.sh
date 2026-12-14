@@ -37,7 +37,7 @@ cp "$HERE/skills/dispatch/SKILL.md" "$HOME/.claude/skills/dispatch/SKILL.md"
 mkdir -p "$HOME/.claude/skills/free"
 cp "$HERE/skills/free/SKILL.md" "$HOME/.claude/skills/free/SKILL.md"
 cp "$HERE/skills/launch/"* "$HOME/.claude/skills/launch/"
-for helper in floor floor-hook floor-tv stuntman-floor-run stuntman_guard.py stuntman_floor.py stuntman_dispatch.py stunt window codex-window scaffold capcheck free-models stuntman_roster.py wiki usages; do
+for helper in floor floor-hook floor-tv stuntman-floor-run stuntman_guard.py stuntman_floor.py stuntman_dispatch.py stunt stuntman_issue_rules.py stuntman_issues.py stunt.cmd window codex-window scaffold capcheck free-models stuntman_roster.py wiki usages; do
   # Replace the link itself, never write through a symlink into a source checkout.
   rm -f "$HOME/.local/bin/$helper"
   cp "$HERE/bin/$helper" "$HOME/.local/bin/$helper"
