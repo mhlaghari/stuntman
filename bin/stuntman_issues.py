@@ -1,9 +1,13 @@
 """SQLite store and project identity for stunterm issues. Standard library only."""
+import argparse
 import contextlib
+import dataclasses
+import json
 import os
 import re
 import sqlite3
 import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -143,12 +147,32 @@ def _git_common_dir(folder):
     return Path(out) if out else None
 
 
+def _git_toplevel(folder):
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(folder), "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
+    if proc.returncode != 0:
+        return None
+    out = proc.stdout.strip()
+    return Path(out) if out else None
+
+
 def project_root(folder):
     path = Path(folder).resolve()
     if _is_home_or_root(path):
         return None
     common = _git_common_dir(path)
-    result = path if common is None else common.parent
+    if common is None:
+        result = path
+    elif common.name == ".git":
+        result = common.parent
+    else:
+        # A submodule's common dir is <parent>/.git/modules/<name>; its parent
+        # is not the project root, so ask git for the toplevel instead.
+        result = _git_toplevel(path) or path
     if _is_home_or_root(result):
         return None
     return str(result)
@@ -362,3 +386,237 @@ def activity(conn, issue_id):
         "SELECT time, by, kind, text FROM activity WHERE issue_id = ? ORDER BY id",
         (_norm_id(issue_id),),
     ).fetchall()
+
+
+KEY_RE = re.compile(r"^[A-Za-z0-9]{1,8}$")
+OWNER_VERBS = ("move", "assign", "edit", "delete")
+
+
+def actor(env, interactive):
+    if env.get("STUNTERM_ACTOR") == "owner":
+        return "owner"
+    if env.get("STUNTERM_ISSUE") or env.get("CLAUDECODE") or not interactive:
+        return "agent"
+    return "owner"
+
+
+def _flat(text):
+    return text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+
+
+def _issue_id(given):
+    if given and given.strip():
+        return given
+    from_env = os.environ.get("STUNTERM_ISSUE", "").strip()
+    if from_env:
+        return from_env
+    raise Refused("no issue id; pass an ID or set STUNTERM_ISSUE")
+
+
+def _build_parser():
+    parser = argparse.ArgumentParser(prog="stunt issue", description="stunterm issue tracker")
+    sub = parser.add_subparsers(dest="verb", metavar="VERB")
+
+    p = sub.add_parser("add", prog="stunt issue add")
+    p.add_argument("title")
+    p.add_argument("-p", dest="project")
+    p.add_argument("-d", dest="description", default="")
+    p.add_argument("--priority", default="none")
+    p.add_argument("--assign")
+    p.add_argument("--status", choices=("backlog", "todo"))
+    p.add_argument("--key")
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("list", prog="stunt issue list")
+    p.add_argument("-p", dest="project")
+    p.add_argument("--status")
+    p.add_argument("--all", action="store_true")
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("show", prog="stunt issue show")
+    p.add_argument("id", nargs="?")
+    p.add_argument("--json", action="store_true")
+
+    for verb in ("comment", "review", "block"):
+        p = sub.add_parser(verb, prog="stunt issue " + verb)
+        p.add_argument("id", nargs="?")
+        p.add_argument("-m", "--message", required=True)
+
+    p = sub.add_parser("move", prog="stunt issue move")
+    p.add_argument("id")
+    p.add_argument("status")
+
+    p = sub.add_parser("assign", prog="stunt issue assign")
+    p.add_argument("id")
+    p.add_argument("agent")
+
+    p = sub.add_parser("edit", prog="stunt issue edit")
+    p.add_argument("id")
+    p.add_argument("--title")
+    p.add_argument("-d", dest="description")
+    p.add_argument("--priority")
+
+    p = sub.add_parser("delete", prog="stunt issue delete")
+    p.add_argument("id")
+
+    return parser
+
+
+def _cmd_add(conn, args, who, by):
+    if args.key and not KEY_RE.match(args.key):
+        raise Refused(f"bad key {args.key!r}; use 1-8 letters or digits")
+    if args.project:
+        project = find_project(conn, args.project)
+    else:
+        project = project_for(conn, os.getcwd(), key=args.key)
+    if who == "agent":
+        if args.assign or args.status:
+            option = "--assign" if args.assign else "--status"
+            raise Refused(
+                f"only the owner can set {option} on add. "
+                "Run it yourself at an interactive prompt.")
+        status = "backlog"
+    else:
+        status = args.status or "backlog"
+    made = add(conn, project, args.title, description=args.description,
+               priority=args.priority, assignee=args.assign or "", status=status, by=by)
+    if args.json:
+        print(json.dumps(dataclasses.asdict(made), ensure_ascii=False))
+    else:
+        print(f"{made.id}  {_flat(made.title)}")
+    return 0
+
+
+def _cmd_list(conn, args):
+    project = find_project(conn, args.project) if args.project else None
+    if args.status:
+        if args.status not in rules.STATUSES:
+            raise Refused(f"unknown status {args.status!r}")
+        issues = list_issues(conn, project=project, status=args.status)
+    elif args.all:
+        issues = list_issues(conn, project=project)
+    else:
+        issues = [issue for issue in list_issues(conn, project=project)
+                  if issue.status not in ("done", "cancelled")]
+    if args.json:
+        print(json.dumps([dataclasses.asdict(issue) for issue in issues], ensure_ascii=False))
+    else:
+        for issue in issues:
+            flag = f"  {issue.flag}" if issue.flag != "none" else ""
+            print(f"{issue.id}  {issue.status}  {issue.priority}  "
+                  f"{issue.assignee or '-'}{flag}  {_flat(issue.title)}")
+    return 0
+
+
+def _cmd_show(conn, args):
+    issue = get(conn, _issue_id(args.id))
+    rows = activity(conn, issue.id)
+    if args.json:
+        data = dataclasses.asdict(issue)
+        data["activity"] = [
+            {"time": row[0], "by": row[1], "kind": row[2], "text": row[3]} for row in rows
+        ]
+        print(json.dumps(data, ensure_ascii=False))
+    else:
+        lines = [
+            f"{issue.id}  {_flat(issue.title)}",
+            f"status: {issue.status}",
+            f"priority: {issue.priority}",
+            f"assignee: {issue.assignee or '-'}",
+        ]
+        if issue.flag != "none":
+            detail = f" ({issue.reason})" if issue.reason else ""
+            lines.append(f"flag: {issue.flag}{detail}")
+        lines.append(f"created: {issue.created_at} by {issue.created_by}")
+        lines.append(f"updated: {issue.updated_at}")
+        if issue.description:
+            lines.append("")
+            lines.append(issue.description)
+        if rows:
+            lines.append("")
+            for row in rows:
+                lines.append(f"{row[0]}  {row[1]}  {row[2]}  {row[3]}")
+        print("\n".join(lines))
+    return 0
+
+
+def _cmd_message(conn, args, who, by):
+    issue_id = _issue_id(args.id)
+    text = args.message
+    if args.verb == "comment":
+        comment(conn, issue_id, text, by)
+        return 0
+    if args.verb == "review":
+        made = update(conn, issue_id, "review", who, message=text, by=by)
+    else:
+        made = update(conn, issue_id, "block", who, value=text, message=text, by=by)
+    print(f"{made.id}  {made.status}")
+    return 0
+
+
+def _cmd_owner(conn, args, by):
+    if args.verb == "move":
+        made = update(conn, args.id, "move", "owner", value=args.status)
+        print(f"{made.id}  {made.status}")
+    elif args.verb == "assign":
+        assignee = "" if args.agent == "none" else args.agent
+        made = edit(conn, args.id, assignee=assignee, by=by)
+        print(f"{made.id}  {made.status}")
+    elif args.verb == "edit":
+        made = edit(conn, args.id, title=args.title, description=args.description,
+                    priority=args.priority, by=by)
+        print(f"{made.id}  {made.status}")
+    elif args.verb == "delete":
+        delete(conn, args.id)
+    return 0
+
+
+def _dispatch(args, who):
+    by = (os.environ.get("HC_TERMINAL_ID") or "agent") if who == "agent" else "owner"
+    if who == "agent" and args.verb in OWNER_VERBS:
+        raise Refused(
+            f"only the owner can {args.verb}. Run it yourself at an interactive prompt.")
+    conn = open_db()
+    try:
+        if args.verb == "add":
+            return _cmd_add(conn, args, who, by)
+        if args.verb == "list":
+            return _cmd_list(conn, args)
+        if args.verb == "show":
+            return _cmd_show(conn, args)
+        if args.verb in ("comment", "review", "block"):
+            return _cmd_message(conn, args, who, by)
+        return _cmd_owner(conn, args, by)
+    finally:
+        conn.close()
+
+
+def main(argv):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (ValueError, OSError):
+                pass
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.verb is None:
+        parser.print_usage(sys.stderr)
+        return 2
+    try:
+        interactive = sys.stdin.isatty()
+    except (AttributeError, ValueError):
+        interactive = False
+    who = actor(os.environ, interactive)
+    try:
+        return _dispatch(args, who)
+    except Refused as error:
+        print(f"stunt issue: {error}", file=sys.stderr)
+        return 1
+    except sqlite3.Error as error:
+        print(f"stunt issue: database error: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
