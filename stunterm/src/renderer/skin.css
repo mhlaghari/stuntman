@@ -1,0 +1,43 @@
+/* Soft Parchment: rounded floating surfaces over the theme colours. Loaded after style.css. */
+:root { --bg:#E8DFC6; --surface:#F2EBDA; --raised:#FBF7EC; --hover:#E9E1CB; --line:#DDD3B9; --line-strong:#C9BD9E;
+  --text:#1C1A20; --muted:#776F5F; --accent:#FF4D2E; --on-accent:#0E0E12; --selected:#FFD23F; --on-selected:#0E0E12; --ok:#1D6B52; --danger:#FF4D2E;
+  --term:#1E4FB5; --term-line:#3A66C4; --term-text:#F2EBDA; --term-muted:#B9CBF0; }
+/* Shape and spacing, shared by both looks: floating rounded surfaces, hairlines, air. */
+body { background: var(--bg); color: var(--text); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 13.5px; }
+#content { padding: 8px 8px 0; gap: 8px; }
+#rail { width: 48px; min-width: 48px; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 4px; }
+.rail-item { width: 36px; height: 36px; border: 0; border-radius: 11px; color: var(--muted); cursor: pointer; font-size: 14px; transition: background .14s, color .14s; }
+.rail-item:hover { background: var(--hover); color: var(--text); }
+.rail-item.rail-active { background: var(--accent); color: var(--on-accent); }
+#sidebar { width: 252px; min-width: 252px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding-top: 12px; }
+#sidebar-head { color: var(--text); font-weight: 600; padding: 0 12px 0 18px; }
+#new-terminal { color: var(--muted); border-radius: 9px; }
+#new-terminal:hover { background: var(--hover); color: var(--text); }
+#sidebar-list { padding: 0 8px 10px; }
+.project { margin: 14px 0 4px; padding: 0 10px; background: none; border: 0; color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.row { min-height: 34px; margin: 2px 0; padding: 8px 10px; border-radius: 10px; transition: background .14s; }
+.row:hover { background: var(--hover); }
+.row.selected, .row.selected:hover { background: var(--selected); color: var(--on-selected); }
+.row.selected .state { color: var(--on-selected); }
+.row .state { color: var(--ok); font-weight: 500; font-size: 12px; }
+#main { background: var(--term); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+#pane-head { background: var(--term); border-bottom: 1px solid var(--term-line); padding: 0 8px; gap: 10px; min-height: 42px; }
+#pane-tab { background: none; border: 0; border-radius: 0; padding: 0 8px; color: var(--term-text); }
+#pane-folder { color: var(--term-muted); font-size: 12.5px; }
+.term-host { background: var(--term); padding: 10px 14px; }
+#main .placeholder { background: var(--surface); color: var(--muted); }
+#statusbar { background: transparent; color: var(--muted); padding: 6px 16px 7px; font-size: 11.5px; }
+#board { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+#board-bar { background: none; border: 0; padding: 14px 16px 6px; }
+.board-filter { font: inherit; background: var(--raised); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; padding: 6px 10px; }
+#new-issue { border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); padding: 8px 14px; font-weight: 600; }
+#board-columns { gap: 6px; padding: 8px 10px 10px; }
+.board-col { background: transparent; border: 0; border-radius: 12px; }
+.board-col-head { background: none; border: 0; color: var(--text); font-weight: 600; padding: 6px 8px; justify-content: flex-start; }
+.board-col-count { color: var(--muted); font-weight: 500; }
+.board-col-list { padding: 4px; gap: 8px; }
+.board-card { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; color: var(--text); transition: border-color .14s, transform .14s; }
+.board-card:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+.board-card.flagged { border-left: 1px solid var(--line); border-color: var(--danger); padding-left: 12px; }
+.card-id, .card-assignee { color: var(--muted); font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; font-size: 11.5px; }
+.card-title { margin-top: 5px; line-height: 1.35; }
