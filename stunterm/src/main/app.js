@@ -2,13 +2,15 @@
 
 const { app, BrowserWindow, ipcMain, clipboard, dialog, Menu, shell } = require('electron');
 const { execFileSync } = require('node:child_process');
-const { writeFileSync, statSync } = require('node:fs');
+const { writeFileSync, statSync, mkdirSync, watch } = require('node:fs');
 const os = require('node:os');
 const { join } = require('node:path');
 const { HcClient, hcCommand } = require('./hc.js');
 const { applyEvent, buildState, projectRoot, runParams, describe, cleanName } = require('./model.js');
 const { menuTemplate } = require('./menu.js');
 const { Panes } = require('./panes.js');
+const { Issues, pythonCommand } = require('./issues.js');
+const { columns } = require('./board-model.js');
 
 const SEND_COALESCE_MS = 100;
 const SMOKE_CAPTURE_MS = 2000;
@@ -328,6 +330,255 @@ ipcMain.handle('newTerminal', async () => {
   }
 });
 
+// ---- issues board --------------------------------------------------------
+
+const issues = new Issues({
+  python: pythonCommand(process.env, process.platform),
+  script: join(__dirname, '../../../bin/stuntman_issues.py'),
+  env: process.env,
+});
+
+// Projects that exist only as open terminal folders get an opaque 'term:<n>'
+// id here; the renderer passes the id back and main looks up the folder, so
+// the renderer never sends a path.
+const terminalFoldersById = new Map(); // 'term:<n>' -> root
+const terminalIdByRoot = new Map(); // lowercased root -> 'term:<n>'
+let nextTerminalId = 0;
+let issuesSilenceUntil = 0;
+let watchTimer = null;
+
+function trackerHome() {
+  const given = process.env.STUNTERM_HOME;
+  return typeof given === 'string' && given !== '' ? given : join(os.homedir(), '.stuntman', 'stunterm');
+}
+
+// Our own CLI write trips fs.watch too; stay quiet briefly so the board
+// reloads once per change, not twice.
+function notifyIssuesChanged() {
+  issuesSilenceUntil = Date.now() + 500;
+  sendToRenderer('issues:changed');
+}
+
+function watchTrackerFolder() {
+  const folder = trackerHome();
+  let watcher;
+  try {
+    mkdirSync(folder, { recursive: true });
+    watcher = watch(folder, () => {
+      if (watchTimer) return;
+      watchTimer = setTimeout(() => {
+        watchTimer = null;
+        if (Date.now() < issuesSilenceUntil) return;
+        sendToRenderer('issues:changed');
+      }, 200);
+    });
+    watcher.on('error', () => { /* the board shows the reason when it loads */ });
+  } catch (e) {
+    // Watching is best-effort; every issue call still refreshes the board.
+  }
+}
+
+// Tracker projects first, then the roots of open terminals, without
+// duplicates: roots are compared case-insensitively.
+function mergedProjects(tracker) {
+  const merged = [];
+  const seen = new Set();
+  for (const entry of Array.isArray(tracker) ? tracker : []) {
+    if (!entry || typeof entry !== 'object') continue;
+    const key = typeof entry.key === 'string' ? entry.key : '';
+    const root = typeof entry.root === 'string' ? entry.root : '';
+    if (key === '' || root === '') continue;
+    const cmp = root.toLowerCase();
+    if (seen.has(cmp)) continue;
+    seen.add(cmp);
+    const name = typeof entry.name === 'string' && entry.name !== '' ? entry.name : key;
+    merged.push({ id: key, key, name, root });
+  }
+  const state = currentState();
+  for (const project of state.projects) {
+    for (const terminal of project.terminals) {
+      const folder = terminal.folder;
+      if (typeof folder !== 'string' || folder === '') continue;
+      let root = null;
+      try {
+        root = rootOf(folder);
+      } catch (e) {
+        root = null;
+      }
+      if (typeof root !== 'string' || root === '') continue;
+      const cmp = root.toLowerCase();
+      if (seen.has(cmp)) continue;
+      seen.add(cmp);
+      let id = terminalIdByRoot.get(cmp);
+      if (id === undefined) {
+        id = 'term:' + nextTerminalId;
+        nextTerminalId += 1;
+        terminalIdByRoot.set(cmp, id);
+      }
+      terminalFoldersById.set(id, root);
+      const segments = root.split(/[\\/]+/).filter((segment) => segment !== '');
+      merged.push({ id, key: '', name: segments.length > 0 ? segments[segments.length - 1] : root, root });
+    }
+  }
+  return merged;
+}
+
+function resolveProjectId(projectId) {
+  if (typeof projectId !== 'string' || projectId === '') {
+    throw new Error('pick a project');
+  }
+  if (projectId.startsWith('term:')) {
+    const folder = terminalFoldersById.get(projectId);
+    if (folder === undefined) throw new Error('unknown project: ' + projectId);
+    return { folder };
+  }
+  if (/^[A-Za-z0-9]{1,8}$/.test(projectId)) return { project: projectId.toUpperCase() };
+  throw new Error('unknown project: ' + projectId);
+}
+
+ipcMain.handle('issues:load', async (_event, projectKey) => {
+  try {
+    const key = typeof projectKey === 'string' ? projectKey.trim() : '';
+    const [list, tracker] = await Promise.all([issues.list(), issues.projects()]);
+    return { ok: true, value: { columns: columns(list, key), projects: mergedProjects(tracker) } };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e) };
+  }
+});
+
+ipcMain.handle('issues:show', async (_event, id) => {
+  try {
+    return { ok: true, value: await issues.show(id) };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e) };
+  }
+});
+
+ipcMain.handle('issues:add', async (_event, fields) => {
+  try {
+    const given = fields && typeof fields === 'object' ? fields : {};
+    const title = typeof given.title === 'string' ? given.title : '';
+    if (title.trim() === '') return { ok: false, error: 'give the issue a title' };
+    const opts = { title };
+    const resolved = resolveProjectId(given.projectId);
+    if (resolved.project !== undefined) opts.project = resolved.project;
+    if (resolved.folder !== undefined) opts.folder = resolved.folder;
+    if (typeof given.priority === 'string') opts.priority = given.priority;
+    if (typeof given.assignee === 'string') opts.assignee = given.assignee;
+    const value = await issues.add(opts);
+    notifyIssuesChanged();
+    return { ok: true, value };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e) };
+  }
+});
+
+ipcMain.handle('issues:move', async (_event, id, status) => {
+  try {
+    const value = await issues.move(id, status);
+    notifyIssuesChanged();
+    return { ok: true, value };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e) };
+  }
+});
+
+ipcMain.handle('issues:edit', async (_event, id, fields) => {
+  try {
+    const given = fields && typeof fields === 'object' ? fields : {};
+    const opts = {};
+    if (given.title !== undefined) opts.title = given.title;
+    if (given.description !== undefined) opts.description = given.description;
+    if (given.priority !== undefined) opts.priority = given.priority;
+    if (given.assignee !== undefined) opts.assignee = given.assignee;
+    const value = await issues.edit(id, opts);
+    notifyIssuesChanged();
+    return { ok: true, value };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e) };
+  }
+});
+
+ipcMain.handle('issues:comment', async (_event, id, text) => {
+  try {
+    const value = await issues.comment(id, text);
+    notifyIssuesChanged();
+    return { ok: true, value };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e) };
+  }
+});
+
+// The right-click menu for a card. Radio submenus mirror the card's current
+// status, priority and assignee; Delete always asks first.
+const ISSUE_ID_RE = /^[A-Za-z0-9]{1,9}-\d{1,7}$/;
+const MOVE_TARGETS = [
+  ['backlog', 'Backlog'],
+  ['todo', 'Todo'],
+  ['in_progress', 'In progress'],
+  ['in_review', 'In review'],
+  ['done', 'Done'],
+  ['cancelled', 'Cancelled'],
+];
+const MENU_PRIORITIES = [
+  ['none', 'None'],
+  ['urgent', 'Urgent'],
+  ['high', 'High'],
+  ['medium', 'Medium'],
+  ['low', 'Low'],
+];
+const MENU_ASSIGNEES = [
+  ['', 'Nobody'],
+  ['claude', 'claude'],
+  ['codex', 'codex'],
+  ['opencode', 'opencode'],
+  ['agy', 'agy'],
+];
+
+function deleteIssue(id) {
+  dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Cancel', 'Delete'],
+    defaultId: 0,
+    cancelId: 0,
+    message: 'Delete ' + id + '?',
+    detail: 'The issue and its activity are removed.',
+  }).then((result) => {
+    if (!result || result.response !== 1) return;
+    issues.remove(id).then(notifyIssuesChanged).catch(showError);
+  }).catch(showError);
+}
+
+ipcMain.on('issues:menu', (_event, payload) => {
+  if (!win || win.isDestroyed()) return;
+  const given = payload && typeof payload === 'object' ? payload : {};
+  const id = typeof given.id === 'string' ? given.id : '';
+  if (!ISSUE_ID_RE.test(id)) return;
+  const status = typeof given.status === 'string' ? given.status : '';
+  const priority = typeof given.priority === 'string' ? given.priority : '';
+  const assignee = typeof given.assignee === 'string' ? given.assignee : '';
+  const move = (target) => {
+    issues.move(id, target).then(notifyIssuesChanged).catch(showError);
+  };
+  const editField = (fields) => {
+    issues.edit(id, fields).then(notifyIssuesChanged).catch(showError);
+  };
+  const radios = (entries, current, click) => entries.map(([value, label]) => ({
+    label,
+    type: 'radio',
+    checked: current === value,
+    click: () => click(value),
+  }));
+  const menu = Menu.buildFromTemplate([
+    { label: 'Move to', submenu: radios(MOVE_TARGETS, status, move) },
+    { label: 'Priority', submenu: radios(MENU_PRIORITIES, priority, (value) => editField({ priority: value })) },
+    { label: 'Assign', submenu: radios(MENU_ASSIGNEES, assignee, (value) => editField({ assignee: value })) },
+    { type: 'separator' },
+    { label: 'Delete\u2026', click: () => deleteIssue(id) },
+  ]);
+  menu.popup({ window: win });
+});
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1200,
@@ -365,6 +616,7 @@ if (!gotTheLock) {
     }
     createWindow();
     client.start();
+    watchTrackerFolder();
   });
 
   app.on('window-all-closed', () => { app.quit(); });
