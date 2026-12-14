@@ -1,6 +1,7 @@
 'use strict';
 
 const SHELLS = new Set(['powershell', 'pwsh', 'cmd', 'bash', 'zsh', 'sh', 'nu']);
+const HL_COLORS = new Set(['red', 'yellow', 'green', 'blue', 'purple']);
 const KNOWN_TYPES = new Set([
   'created', 'lost', 'restarted', 'finished', 'removed', 'status',
   'turn', 'title', 'labels', 'size', 'foreground', 'keep',
@@ -33,6 +34,15 @@ function stripExe(name) {
 function isShell(name) {
   if (typeof name !== 'string' || name === '') return false;
   return SHELLS.has(stripExe(baseName(name).toLowerCase()));
+}
+
+// A rename goes through here: no control characters, no leading/trailing
+// whitespace, never longer than 40 characters.
+function cleanName(text) {
+  let s = text == null ? '' : String(text);
+  s = s.replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
+  s = s.trim();
+  return s.length > 40 ? s.slice(0, 40) : s;
 }
 
 function folderOf(record) {
@@ -121,19 +131,31 @@ function describe(record) {
     || (Array.isArray(rec.argv) && rec.argv[0])
     || '';
   const address = typeof rec.address === 'string' ? rec.address : '';
+  const labels = rec.labels && typeof rec.labels === 'object' ? rec.labels : {};
+  const name = typeof labels['stuntman.name'] === 'string' ? labels['stuntman.name'] : '';
+  const colorKey = labels['stuntman.color'];
+  const color = typeof colorKey === 'string' && HL_COLORS.has(colorKey) ? colorKey : '';
+  const pinned = labels['stuntman.pin'] === '1';
   let label;
-  if (typeof rec.name === 'string' && rec.name !== '') {
-    label = rec.name;
-  } else if (agent !== '') {
-    label = agent;
+  if (name !== '') {
+    label = name;
   } else {
-    const program = stripExe(baseName(foregroundName !== '' ? foregroundName : argv0));
-    label = program !== '' && address !== '' ? program + ' ' + address : program;
+    if (typeof rec.name === 'string' && rec.name !== '') {
+      label = rec.name;
+    } else if (agent !== '') {
+      label = agent;
+    } else {
+      const program = stripExe(baseName(foregroundName !== '' ? foregroundName : argv0));
+      label = program !== '' && address !== '' ? program + ' ' + address : program;
+    }
+    label = baseName(label);
   }
-  label = baseName(label);
   return {
     address,
     label,
+    name,
+    color,
+    pinned,
     agent,
     state,
     note,
@@ -199,10 +221,17 @@ function compareTerminals(a, b) {
 function groupByProject(terminals, rootOf) {
   const source = terminals instanceof Map ? terminals : new Map();
   const groups = new Map();
+  const pinned = [];
   for (const [address, record] of source) {
     if (!record || typeof record !== 'object') continue;
     if (record.state === 'finished') continue;
-    const folder = folderOf(record);
+    const described = describe(record);
+    if (described.address === '') described.address = String(address);
+    if (described.pinned) {
+      pinned.push(described);
+      continue;
+    }
+    const folder = described.folder;
     let root = null;
     if (typeof rootOf === 'function') {
       try {
@@ -221,11 +250,13 @@ function groupByProject(terminals, rootOf) {
         terminals: [],
       });
     }
-    const described = describe(record);
-    if (described.address === '') described.address = String(address);
     groups.get(key).terminals.push(described);
   }
-  const projects = [...groups.values()];
+  const projects = [];
+  for (const project of groups.values()) {
+    if (project.terminals.length === 0) continue; // every terminal is pinned
+    projects.push(project);
+  }
   projects.sort((a, b) => {
     const an = a.name.toLowerCase() === 'no project' ? 1 : 0;
     const bn = b.name.toLowerCase() === 'no project' ? 1 : 0;
@@ -235,6 +266,10 @@ function groupByProject(terminals, rootOf) {
     return al < bl ? -1 : al > bl ? 1 : 0;
   });
   for (const project of projects) project.terminals.sort(compareTerminals);
+  if (pinned.length > 0) {
+    pinned.sort(compareTerminals);
+    projects.unshift({ id: '__pinned__', name: 'Pinned', terminals: pinned });
+  }
   return projects;
 }
 
@@ -257,4 +292,4 @@ function buildState(input) {
   return { connected, error: opts.error || '', projects };
 }
 
-module.exports = { applyEvent, describe, projectRoot, groupByProject, buildState, runParams };
+module.exports = { applyEvent, describe, projectRoot, groupByProject, buildState, runParams, cleanName };
