@@ -1,5 +1,31 @@
 # HANDOFF
 
+## Stunterm issues: board file, handoffs, agent pickup — 2026-12-14
+
+**Branch `feat/stunterm-issues`, working tree, uncommitted.** Plan:
+`docs/superpowers/plans/2026-12-14-stunterm-board-file.md`.
+- Rules: new `take` event (agent or owner; only Todo -> In progress, else
+  "<status> cards cannot be taken; only Todo") and `handoff` (no status
+  change; refused on done/cancelled).
+- Store: `take` (status check + move + assignee in ONE BEGIN IMMEDIATE;
+  refuses a card assigned to someone else, sets it when empty), `handoff`
+  (activity kind "handoff"), `last_handoff` (newest handoff, else newest
+  review comment, else ""), `next_card` (own In progress card first, else
+  free-or-mine Todo by priority then number; never writes), `write_board`
+  (atomic `<root>/.stuntman/board.md` + `.gitignore` `*`; OSError ignored).
+- CLI: verbs `take`, `handoff`, `next` (`-p`, `--agent`, `--json`; empty =
+  "stunt issue: nothing to take in <name>", exit 1) and `setup` (owner only:
+  managed `<!-- stunterm:issues:start/end -->` block in CLAUDE.md and
+  AGENTS.md, existing line endings kept, running twice changes nothing).
+  Board rewritten after every successful add/take/handoff/comment/review/
+  block/move/assign/edit/delete. Agents may run next/take/handoff.
+- Tests: rules 5, store 19, CLI 19 pass; `npm test` in stunterm/ 61 pass.
+  Pre-existing Windows-only failures (symlink fixtures, `WinError 193`)
+  unchanged from HEAD.
+- Gotcha: `Path.write_text` gained `newline` only in 3.10; board and setup
+  use `open(..., newline=...)` to stay Python 3.9-compatible.
+- Next: owner review, then commit when authorized.
+
 ## Stunterm issue board: Task 1, issue bridge — 2026-12-14
 
 **Branch `feat/stunterm-issues`, working tree, uncommitted.** Plan:
