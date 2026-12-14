@@ -7,7 +7,7 @@ every session._
 
 | Area | Status |
 | --- | --- |
-| Stunterm issues (2026-12-14) | **Tasks 1–3 committed on `feat/stunterm-issues`; task 4 done in the working tree. Nothing pushed; `install.sh` not run.** Move rules, SQLite store, project identity, the `stunt issue` CLI, `bin/stunt`/`stunt.cmd` routing (before any backend check), install.sh helpers, docs. 23 tests pass on Windows. Next: owner authorizes the task 4 commit. |
+| Stunterm issues (2026-12-14) | **Tasks 1–4 committed on `feat/stunterm-issues`; task 4 committed. Nothing pushed; `install.sh` not run.** Move rules, SQLite store, project identity, the `stunt issue` CLI, `bin/stunt`/`stunt.cmd` routing (before any backend check), install.sh helpers, docs. 23 tests pass on Windows. Next: owner authorizes the task 4 commit. |
 | Shifts relay (2026-12-05) | **In the working tree only; not committed or released.** `bin/shifts`, `skills/shifts`, `tests/test_shifts.py` (7 pass), `install.sh` lines. Left out of 0.19.0 pending the owner's decision. |
 | Free worker (2026-12-11) | **Built, tests pass, ran live on OpenCode + OpenRouter; released in 0.19.0. 0.19.1 (named models via `STUNTMAN_MODEL`) released.** `STUNTMAN_WORKER=free` rotates free models on OpenCode, Kilo, NVIDIA, OpenRouter (`bin/free-models`, `skills/free`). Kilo and NVIDIA not connected yet, so untested live. |
 | Capabilities file (2026-12-02) | **Released in 0.19.0, tests pass.** `CAPABILITIES.md` stub + rule block in `bin/scaffold`, `bin/capcheck` (paths exist, rows checked within 14 days, `HANDOFF.md` ≤ 8 KB), SessionStart hook `hooks/capabilities-inject.sh`, Stop guard runs capcheck, handoff and scaffold skills updated. First user: l-agents. |
@@ -155,8 +155,8 @@ four skills + three `bin/` tools. Live on GitHub (`mhlaghari/stuntman`) + Pages.
 ## Last updated
 
 2026-12-14 — Stunterm issues slice 1: move rules, SQLite store, project identity
-and the `stunt issue` CLI committed on `feat/stunterm-issues` (tasks 1–3); task 4
-done in the working tree (`bin/stunt`/`stunt.cmd` routing, install.sh, docs).
+and the `stunt issue` CLI committed on `feat/stunterm-issues` (tasks 1–4)
+(`bin/stunt`/`stunt.cmd` routing, install.sh, docs).
 Nothing pushed; `install.sh` not run. 23 tests pass on Windows. See HANDOFF.
 
 2026-10-08 — Delegate skill gained the token-discipline rules; owner's default

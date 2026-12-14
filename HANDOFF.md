@@ -25,8 +25,10 @@ the working tree. Nothing pushed; `install.sh` not run.** Plan:
   module-level `run()`.
 - Gotcha: inside a submodule `git rev-parse --git-common-dir` is
   `<parent>/.git/modules/<name>`; `project_root` uses `--show-toplevel` there.
-- Next: owner authorizes the task 4 commit (`feat: stunt issue on bash and
-  Windows, docs`).
+- Still broken on native Windows (older, not fixed here): `stunt exec` gets past the path bug, then
+  `stuntman-floor-run` starts the bash script directly and Python raises `WinError 193`.
+  Call the worker CLI directly on Windows, or fix that next.
+- Next: slice 2 (app shell, one pane). Task 4 is committed.
 
 ## First real use of `free` — 2026-12-12 (Pencil Garden)
 - Three units on free OpenCode models, $0, all passed review. OpenRouter Muse
