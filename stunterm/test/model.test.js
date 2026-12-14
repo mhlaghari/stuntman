@@ -2,7 +2,19 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyEvent, describe, projectRoot, groupByProject, buildState } = require('../src/main/model.js');
+const { applyEvent, describe, projectRoot, groupByProject, buildState, cleanName } = require('../src/main/model.js');
+const { hcCommand, HcClient } = require('../src/main/hc.js');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(pred, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (pred()) return true;
+    await sleep(20);
+  }
+  return false;
+}
 
 function record(overrides) {
   return Object.assign({
@@ -187,4 +199,149 @@ test('applyEvent turn sets the turn counter', () => {
   const next = applyEvent(terminals, { seq: 3, type: 'turn', terminal: 't1', data: { turn: 4, state: 'idle' } });
   assert.equal(next.get('t1').turn, 4);
   assert.equal(terminals.get('t1').turn, undefined);
+});
+
+test('describe exposes the stuntman labels', () => {
+  const tagged = describe(record({
+    labels: { 'stuntman.name': 'Build box', 'stuntman.color': 'green', 'stuntman.pin': '1' },
+  }));
+  assert.equal(tagged.name, 'Build box');
+  assert.equal(tagged.color, 'green');
+  assert.equal(tagged.pinned, true);
+  assert.equal(tagged.label, 'Build box'); // a non-empty name is the row label
+  const blank = describe(record({ labels: {} }));
+  assert.equal(blank.name, '');
+  assert.equal(blank.color, '');
+  assert.equal(blank.pinned, false);
+  assert.equal(blank.label, 't1'); // falls back to the record name
+  const none = describe(record());
+  assert.equal(none.name, '');
+  assert.equal(none.color, '');
+  assert.equal(none.pinned, false);
+});
+
+test('an unknown color and a stray pin value are ignored', () => {
+  const shown = describe(record({ labels: { 'stuntman.color': 'orange', 'stuntman.pin': 'yes' } }));
+  assert.equal(shown.color, '');
+  assert.equal(shown.pinned, false);
+  for (const color of ['red', 'yellow', 'green', 'blue', 'purple']) {
+    assert.equal(describe(record({ labels: { 'stuntman.color': color } })).color, color);
+  }
+  assert.equal(describe(record({ labels: { 'stuntman.pin': 1 } })).pinned, false);
+});
+
+test('cleanName strips control characters, trims and cuts to 40', () => {
+  assert.equal(cleanName('  hello\u0000world\u001b[0m  '), 'helloworld[0m');
+  assert.equal(cleanName('a\tb\nc'), 'abc');
+  assert.equal(cleanName('  padded  '), 'padded');
+  assert.equal(cleanName('x'.repeat(45)), 'x'.repeat(40));
+  assert.equal(cleanName(''), '');
+  assert.equal(cleanName(null), '');
+  assert.equal(cleanName(undefined), '');
+});
+
+test('pinned terminals lead in their own group, by address number', () => {
+  const inFolder = (address, folder, labels) => record({
+    address,
+    name: address,
+    cwd: folder,
+    foreground: { pid: 1, name: 'pwsh.exe', argv: ['pwsh.exe'], cwd: folder },
+    status: null,
+    labels,
+  });
+  const terminals = new Map([
+    ['t1', inFolder('t1', 'C:\\work\\alpha')],
+    ['t2', inFolder('t2', 'C:\\work\\beta', { 'stuntman.pin': '1' })],
+    ['t10', inFolder('t10', 'C:\\work\\gamma', { 'stuntman.pin': '1' })],
+  ]);
+  const state = buildState({ connected: true, error: '', terminals, rootOf: (f) => f });
+  assert.equal(state.projects.length, 2);
+  assert.equal(state.projects[0].id, '__pinned__');
+  assert.equal(state.projects[0].name, 'Pinned');
+  assert.deepEqual(state.projects[0].terminals.map((t) => t.address), ['t2', 't10']);
+  assert.deepEqual(state.projects[1].name, 'alpha');
+});
+
+test('a project emptied by pinning disappears', () => {
+  const terminals = new Map([
+    ['t1', record({
+      address: 't1',
+      cwd: 'C:\\work\\alpha',
+      foreground: { pid: 1, name: 'pwsh.exe', argv: ['pwsh.exe'], cwd: 'C:\\work\\alpha' },
+      status: null,
+      labels: { 'stuntman.pin': '1' },
+    })],
+  ]);
+  const state = buildState({ connected: true, error: '', terminals, rootOf: (f) => f });
+  assert.equal(state.projects.length, 1);
+  assert.equal(state.projects[0].id, '__pinned__');
+});
+
+test('no Pinned group when nothing is pinned', () => {
+  const terminals = new Map([
+    ['t1', record({
+      address: 't1',
+      cwd: 'C:\\work\\alpha',
+      foreground: { pid: 1, name: 'pwsh.exe', argv: ['pwsh.exe'], cwd: 'C:\\work\\alpha' },
+      status: null,
+    })],
+  ]);
+  const state = buildState({ connected: true, error: '', terminals, rootOf: (f) => f });
+  assert.equal(state.projects.length, 1);
+  assert.equal(state.projects[0].id, 'C:\\work\\alpha');
+});
+
+test('labels, pin, kill and rm through the fake core', async (t) => {
+  const command = hcCommand({ STUNTERM_FAKE: '1' }, process.platform);
+  const client = new HcClient({ command });
+  t.after(() => client.stop());
+  const snapshots = [];
+  client.on('snapshot', (list) => snapshots.push(list));
+  const events = [];
+  client.on('event', (event) => events.push(event));
+  client.start();
+  assert.ok(await waitFor(() => snapshots.length >= 1), 'no snapshot');
+  let terminals = new Map(snapshots[0].map((rec) => [rec.address, rec]));
+  const absorb = () => {
+    for (const event of events) terminals = applyEvent(terminals, event);
+    events.length = 0;
+  };
+
+  await client.call('terminal.label', {
+    terminal: 't1',
+    labels: { 'stuntman.name': 'Build box', 'stuntman.color': 'blue', 'stuntman.pin': '1' },
+  });
+  assert.ok(await waitFor(() => events.some((e) => e.type === 'labels' && e.terminal === 't1')), 'no labels event');
+  absorb();
+  const shown = describe(terminals.get('t1'));
+  assert.equal(shown.name, 'Build box');
+  assert.equal(shown.color, 'blue');
+  assert.equal(shown.pinned, true);
+  let state = buildState({ connected: true, error: '', terminals, rootOf: () => null });
+  assert.equal(state.projects.length, 2); // t1 pinned, t2 still in its own group
+  assert.equal(state.projects[0].id, '__pinned__');
+  assert.equal(state.projects[0].terminals[0].label, 'Build box');
+
+  await client.call('terminal.label', { terminal: 't1', labels: { 'stuntman.color': '' } });
+  assert.ok(await waitFor(() => events.length >= 1), 'no second labels event');
+  absorb();
+  const afterRemoval = describe(terminals.get('t1'));
+  assert.equal(afterRemoval.color, ''); // '' removed the color
+  assert.equal(afterRemoval.name, 'Build box'); // labels merge, they do not replace
+  assert.equal(afterRemoval.pinned, true);
+
+  await client.call('terminal.kill', { terminal: 't2' });
+  assert.ok(await waitFor(() => events.some((e) => e.type === 'finished' && e.terminal === 't2')), 'no finished event');
+  absorb();
+  state = buildState({ connected: true, error: '', terminals, rootOf: () => null });
+  const listed = [];
+  for (const project of state.projects) {
+    for (const terminal of project.terminals) listed.push(terminal.address);
+  }
+  assert.deepEqual(listed, ['t1']);
+
+  await client.call('terminal.rm', { terminal: 't2' });
+  assert.ok(await waitFor(() => events.some((e) => e.type === 'removed' && e.terminal === 't2')), 'no removed event');
+  absorb();
+  assert.equal(terminals.has('t2'), false);
 });

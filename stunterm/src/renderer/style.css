@@ -113,6 +113,14 @@ body {
 
 .row:hover { background: var(--cream-deep); }
 
+/* Highlight: 4px bar plus a light tint. Placed before .row.selected so a
+   selected row keeps its yellow background — and its bar. */
+.row.hl-red { box-shadow: inset 4px 0 0 #FF4D2E; background: rgba(255, 77, 46, 0.16); }
+.row.hl-yellow { box-shadow: inset 4px 0 0 #FFD23F; background: rgba(255, 210, 63, 0.22); }
+.row.hl-green { box-shadow: inset 4px 0 0 #2FBF8F; background: rgba(47, 191, 143, 0.16); }
+.row.hl-blue { box-shadow: inset 4px 0 0 #1E4FB5; background: rgba(30, 79, 181, 0.12); }
+.row.hl-purple { box-shadow: inset 4px 0 0 #7C5CD6; background: rgba(124, 92, 214, 0.16); }
+
 .row.selected,
 .row.selected:hover {
   background: var(--yellow);
@@ -134,6 +142,18 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.row .rename-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  padding: 1px 4px;
+  border: 1px solid var(--cream-line);
+  border-radius: 3px;
+  background: var(--paper);
+  user-select: text;
 }
 
 .row .state {

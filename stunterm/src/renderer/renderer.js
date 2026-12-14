@@ -232,6 +232,18 @@ function stateHasAddress(state, address) {
 const rowByAddress = new Map();
 const headerById = new Map();
 
+// Highlight colours, shared with style.css (hl-<color> classes).
+const HL_COLORS = new Set(['red', 'yellow', 'green', 'blue', 'purple']);
+const TAB_BORDER = {
+  red: '#FF4D2E',
+  yellow: '#FFD23F',
+  green: '#2FBF8F',
+  blue: '#1E4FB5',
+  purple: '#7C5CD6',
+};
+
+let renaming = null; // { address, input, cancel } while an inline rename is open
+
 function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }
@@ -251,14 +263,79 @@ function makeRow(address) {
   const note = document.createElement('div');
   note.className = 'note';
   row.append(head, note);
-  row.addEventListener('click', () => { selectTerminal(address); });
+  // While this row is being renamed, the input lives inside it: its events
+  // must not reach the row's own handlers.
+  row.addEventListener('click', (ev) => {
+    if (renaming && renaming.address === address) return;
+    selectTerminal(address);
+  });
   row.addEventListener('keydown', (ev) => {
+    if (renaming && renaming.address === address) return;
+    if (ev.key === 'F2') {
+      ev.preventDefault();
+      startRename(address);
+      return;
+    }
     if (ev.key === 'Enter' || ev.key === ' ') {
       ev.preventDefault();
       selectTerminal(address);
     }
   });
-  return { row, label, stateWord, note };
+  row.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    window.stunterm.rowMenu(address);
+  });
+  return { row, head, label, stateWord, note };
+}
+
+// Inline rename: an <input> replaces the label. Enter or blur saves,
+// Escape cancels (and the blur that follows must not save).
+function startRename(address) {
+  if (renaming) {
+    if (renaming.address === address) {
+      renaming.input.focus();
+      return;
+    }
+    renaming.finish(true); // leaving the old input is like blurring it
+  }
+  const parts = rowByAddress.get(address);
+  if (!parts) return;
+  const input = document.createElement('input');
+  input.className = 'rename-input';
+  input.value = parts.label.textContent;
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    renaming = null;
+    const text = input.value;
+    parts.label.hidden = false;
+    input.remove();
+    if (save) window.stunterm.rename(address, text);
+  };
+  const cancel = () => {
+    if (done) return;
+    done = true; // the blur that follows this must not save
+    renaming = null;
+    parts.label.hidden = false;
+    input.remove();
+  };
+  input.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      finish(true);
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      cancel();
+    }
+  });
+  input.addEventListener('blur', () => { if (!done) finish(true); });
+  parts.head.insertBefore(input, parts.label);
+  parts.label.hidden = true;
+  renaming = { address, input, cancel, finish };
+  input.focus();
+  input.select();
 }
 
 // Keeps every existing element and only changes what differs, so an update that
@@ -287,12 +364,14 @@ function renderList(s, connected) {
       let className = 'row';
       if (!connected) className += ' grey';
       if (terminal.state === 'blocked') className += ' blocked';
+      if (terminal.color && HL_COLORS.has(terminal.color)) className += ' hl-' + terminal.color;
       if (terminal.address === selectedAddress) className += ' selected';
       if (parts.row.className !== className) parts.row.className = className;
       setText(parts.label, terminal.label);
       setText(parts.stateWord, terminal.state);
       setText(parts.note, terminal.note || '');
       parts.note.hidden = !terminal.note;
+      parts.row.title = terminal.folder || '';
       seenRows.add(terminal.address);
       wanted.push(parts.row);
     }
@@ -301,7 +380,12 @@ function renderList(s, connected) {
     if (sidebarList.children[i] !== el) sidebarList.insertBefore(el, sidebarList.children[i] || null);
   });
   while (sidebarList.children.length > wanted.length) sidebarList.lastChild.remove();
-  for (const address of rowByAddress.keys()) if (!seenRows.has(address)) rowByAddress.delete(address);
+  for (const address of rowByAddress.keys()) {
+    if (seenRows.has(address)) continue;
+    // The row (and any rename input inside it) is gone with the terminal.
+    if (renaming && renaming.address === address) renaming = null;
+    rowByAddress.delete(address);
+  }
   for (const id of headerById.keys()) if (!seenHeaders.has(id)) headerById.delete(id);
 }
 
@@ -319,6 +403,9 @@ function renderChrome(s, connected) {
   if (selected) {
     setText(paneTab, selected.label);
     setText(paneFolder, selected.folder || '');
+    paneTab.style.borderTopColor = selected.color && TAB_BORDER[selected.color]
+      ? TAB_BORDER[selected.color]
+      : '';
   }
   setText(statusBar, (connected ? 'herdr connected' : 'herdr disconnected') + '  \u00b7  ' + count + ' terminals');
 }
@@ -363,6 +450,17 @@ window.addEventListener('blur', () => {
 window.stunterm.onSelect((address) => {
   if (typeof address !== 'string' || address === '') return;
   selectTerminal(address);
+});
+
+window.stunterm.onRename((address) => {
+  if (typeof address !== 'string' || address === '') return;
+  startRename(address);
+});
+
+// Row-menu errors land in the top bar until the next state replaces it.
+window.stunterm.onError((message) => {
+  topbar.hidden = false;
+  topbar.textContent = String(message || '');
 });
 
 newBtn.addEventListener('click', () => {

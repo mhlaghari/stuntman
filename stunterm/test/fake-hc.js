@@ -134,6 +134,56 @@ function handleRequest(msg) {
     notify('event', { seq, type: 'created', terminal: 't3', data: rec });
     return;
   }
+  if (method === 'terminal.label') {
+    const term = terminals.find((x) => x.address === params.terminal);
+    if (!term) {
+      replyError(id, 'no such terminal: ' + params.terminal);
+      return;
+    }
+    const labels = params.labels;
+    if (!labels || typeof labels !== 'object') {
+      replyError(id, 'labels must be an object');
+      return;
+    }
+    if (!term.labels || typeof term.labels !== 'object') term.labels = {};
+    for (const key of Object.keys(labels)) {
+      const value = labels[key];
+      if (value === '' || value == null) delete term.labels[key]; // '' removes
+      else term.labels[key] = String(value);
+    }
+    reply(id, { labels: term.labels });
+    seq += 1;
+    notify('event', { seq, type: 'labels', terminal: term.address, data: { labels: term.labels } });
+    return;
+  }
+  if (method === 'terminal.kill') {
+    const term = terminals.find((x) => x.address === params.terminal);
+    if (!term) {
+      replyError(id, 'no such terminal: ' + params.terminal);
+      return;
+    }
+    reply(id, {});
+    seq += 1;
+    notify('event', {
+      seq,
+      type: 'finished',
+      terminal: term.address,
+      data: { reason: 'killed', exit_code: 0, signal: null, finished_ms: Date.now() },
+    });
+    return;
+  }
+  if (method === 'terminal.rm') {
+    const index = terminals.findIndex((x) => x.address === params.terminal);
+    if (index < 0) {
+      replyError(id, 'no such terminal: ' + params.terminal);
+      return;
+    }
+    terminals.splice(index, 1);
+    reply(id, {});
+    seq += 1;
+    notify('event', { seq, type: 'removed', terminal: params.terminal, data: {} });
+    return;
+  }
   replyError(id, 'method not found: ' + method);
 }
 

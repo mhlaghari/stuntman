@@ -1,12 +1,13 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, clipboard, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, dialog, Menu, shell } = require('electron');
 const { execFileSync } = require('node:child_process');
-const { writeFileSync } = require('node:fs');
+const { writeFileSync, statSync } = require('node:fs');
 const os = require('node:os');
 const { join } = require('node:path');
 const { HcClient, hcCommand } = require('./hc.js');
-const { applyEvent, buildState, projectRoot, runParams } = require('./model.js');
+const { applyEvent, buildState, projectRoot, runParams, describe, cleanName } = require('./model.js');
+const { menuTemplate } = require('./menu.js');
 const { Panes } = require('./panes.js');
 
 const SEND_COALESCE_MS = 100;
@@ -220,6 +221,95 @@ ipcMain.handle('copy', (_event, text) => {
 });
 
 ipcMain.handle('paste', () => clipboard.readText());
+
+// ---- row menu -----------------------------------------------------------
+
+const LABEL_KEYS = new Set(['stuntman.name', 'stuntman.color', 'stuntman.pin']);
+
+function showError(e) {
+  sendToRenderer('error', e && e.message ? e.message : String(e));
+}
+
+// The only way a label changes. An empty value removes the label.
+function setLabel(address, key, value) {
+  if (!LABEL_KEYS.has(key)) return Promise.reject(new Error('not a stuntman label: ' + key));
+  const labels = {};
+  labels[key] = value == null ? '' : String(value);
+  return client.call('terminal.label', { terminal: address, labels });
+}
+
+// The core can be slow to forget a terminal after a kill; try rm for a while.
+async function removeTerminal(address) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      await client.call('terminal.rm', { terminal: address });
+      return;
+    } catch (e) {
+      lastError = e;
+      if (attempt < 9) await new Promise((done) => setTimeout(done, 300));
+    }
+  }
+  throw lastError;
+}
+
+function closeTerminal(address, described) {
+  dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Cancel', 'Close terminal'],
+    defaultId: 0,
+    cancelId: 0,
+    message: 'Close "' + described.label + '"?',
+    detail: 'The program running in it will be stopped.',
+  }).then((result) => {
+    if (!result || result.response !== 1) return null;
+    return client.call('terminal.kill', { terminal: address })
+      .then(() => removeTerminal(address))
+      .catch(showError);
+  }).catch(showError);
+}
+
+ipcMain.on('rowMenu', (_event, address) => {
+  if (!win || win.isDestroyed()) return;
+  if (typeof address !== 'string' || !terminals.has(address)) return;
+  const described = describe(terminals.get(address));
+  const info = {
+    name: described.name,
+    color: described.color,
+    pinned: described.pinned,
+    folder: described.folder,
+  };
+  const actions = {
+    rename: () => { sendToRenderer('rename', address); },
+    color: (value) => { setLabel(address, 'stuntman.color', value).catch(showError); },
+    pin: (pinned) => { setLabel(address, 'stuntman.pin', pinned ? '1' : '').catch(showError); },
+    copyFolder: () => { if (info.folder !== '') clipboard.writeText(info.folder); },
+    openFolder: () => {
+      const folder = info.folder;
+      if (folder === '') return;
+      let isDir = false;
+      try {
+        isDir = statSync(folder).isDirectory();
+      } catch (e) {
+        showError(e);
+        return;
+      }
+      if (!isDir) return;
+      shell.openPath(folder).then((error) => {
+        if (error) showError(new Error(error));
+      }).catch(showError);
+    },
+    close: () => { closeTerminal(address, described); },
+  };
+  const menu = Menu.buildFromTemplate(menuTemplate(info, actions));
+  menu.popup({ window: win });
+});
+
+ipcMain.handle('rename', (_event, address, text) => {
+  if (typeof address !== 'string' || !terminals.has(address)) return;
+  return setLabel(address, 'stuntman.name', cleanName(typeof text === 'string' ? text : ''))
+    .catch(showError);
+});
 
 // The folder comes from the system picker here, never from the renderer.
 ipcMain.handle('newTerminal', async () => {

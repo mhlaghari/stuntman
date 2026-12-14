@@ -15,6 +15,18 @@ contextBridge.exposeInMainWorld('stunterm', {
   onClosed(callback) {
     ipcRenderer.on('closed', (_event, id, text) => callback(id, text));
   },
+  onRename(callback) {
+    ipcRenderer.on('rename', (_event, address) => callback(address));
+  },
+  onError(callback) {
+    ipcRenderer.on('error', (_event, message) => callback(message));
+  },
+  rowMenu(address) {
+    ipcRenderer.send('rowMenu', address);
+  },
+  rename(address, text) {
+    return ipcRenderer.invoke('rename', address, text);
+  },
   attach(address, cols, rows) {
     return ipcRenderer.invoke('attach', address, cols, rows);
   },

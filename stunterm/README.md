@@ -4,6 +4,11 @@ A desktop window for your herdr-core terminals: a sidebar lists them by
 project with their status, one pane shows a terminal live, and
 "+ New terminal" starts a terminal in a folder you pick.
 
+Right-click a sidebar row (or press F2 on it) for its menu: rename it
+inline, highlight it with one of five colours, pin it to a "Pinned" group
+at the top of the list, copy or open its folder, or close the terminal
+(after a confirmation — the program running in it is stopped).
+
 ## Run
 
 ```bash
