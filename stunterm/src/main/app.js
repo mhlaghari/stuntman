@@ -49,6 +49,17 @@ function currentState() {
   return buildState({ connected, error: lastError, terminals, rootOf });
 }
 
+// capturePage can fail for a moment (UnknownVizError) while the GPU is busy.
+async function capture(tries = 8) {
+  try {
+    return await win.webContents.capturePage();
+  } catch (e) {
+    if (tries <= 1) throw e;
+    await new Promise((done) => setTimeout(done, 500));
+    return capture(tries - 1);
+  }
+}
+
 function maybeSmoke(state) {
   if (smokePath === '' || smokeArmed) return;
   if (!Array.isArray(state.projects) || state.projects.length === 0) return;
@@ -60,8 +71,7 @@ function maybeSmoke(state) {
   setTimeout(async () => {
     try {
       if (!win || win.isDestroyed()) throw new Error('window is gone');
-      const image = await win.webContents.capturePage();
-      writeFileSync(smokePath, image.toPNG());
+      writeFileSync(smokePath, (await capture()).toPNG());
       app.quit();
     } catch (e) {
       app.exit(1);
