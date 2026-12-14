@@ -17,8 +17,16 @@ sidebar.id = 'sidebar';
 const newBtn = document.createElement('button');
 newBtn.id = 'new-terminal';
 newBtn.type = 'button';
-newBtn.textContent = '+ New terminal';
-sidebar.appendChild(newBtn);
+newBtn.textContent = '+';
+newBtn.title = 'New terminal';
+newBtn.setAttribute('aria-label', 'New terminal');
+
+const sidebarHead = document.createElement('div');
+sidebarHead.id = 'sidebar-head';
+const sidebarTitle = document.createElement('span');
+sidebarTitle.textContent = 'Terminals';
+sidebarHead.append(sidebarTitle, newBtn);
+sidebar.appendChild(sidebarHead);
 
 const sidebarList = document.createElement('div');
 sidebarList.id = 'sidebar-list';
