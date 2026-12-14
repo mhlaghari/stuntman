@@ -27,7 +27,30 @@ test('shell status is ignored', () => {
   assert.equal(shown.state, '');
   assert.equal(shown.note, '');
   assert.equal(shown.agent, '');
-  assert.equal(shown.label, 'powershell.exe');
+  assert.equal(shown.label, 'powershell t1');
+});
+
+test('label without name and agent is program plus address', () => {
+  const shell = describe(record({
+    name: '',
+    foreground: { pid: 2222, name: 'powershell.exe', argv: ['powershell.exe'], cwd: 'C:\\work' },
+    status: null,
+  }));
+  assert.equal(shell.label, 'powershell t1');
+  const named = describe(record({
+    name: 'my shell',
+    foreground: { pid: 2222, name: 'powershell.exe', argv: ['powershell.exe'], cwd: 'C:\\work' },
+    status: null,
+  }));
+  assert.equal(named.label, 'my shell');
+  const agented = describe(record({
+    name: '',
+    foreground: { pid: 1111, name: 'codex.exe', argv: ['codex.exe'], cwd: 'C:\\work\\chit' },
+    status: { state: 'working', app: 'codex' },
+  }));
+  assert.equal(agented.label, 'codex');
+  const lost = describe(record({ name: '', foreground: null, status: null, argv: ['node.exe'] }));
+  assert.equal(lost.label, 'node t1');
 });
 
 test('blocked says why', () => {

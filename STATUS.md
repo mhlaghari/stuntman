@@ -154,6 +154,10 @@ four skills + three `bin/` tools. Live on GitHub (`mhlaghari/stuntman`) + Pages.
 
 ## Last updated
 
+2026-12-14 — Stunterm window slice 2, task 6 in the working tree
+(uncommitted): "+ New terminal" button (folder picker → `terminal.run`),
+row labels fall back to program + address, `stunterm/README.md`.
+
 2026-12-14 — Stunterm issues slice 1: move rules, SQLite store, project identity
 and the `stunt issue` CLI committed on `feat/stunterm-issues` (tasks 1–4)
 (`bin/stunt`/`stunt.cmd` routing, install.sh, docs).
