@@ -7,7 +7,7 @@ every session._
 
 | Area | Status |
 | --- | --- |
-| Stunterm issues (2026-12-14) | **Tasks 1–4 committed on `feat/stunterm-issues`; task 4 committed. Nothing pushed; `install.sh` not run.** Move rules, SQLite store, project identity, the `stunt issue` CLI, `bin/stunt`/`stunt.cmd` routing (before any backend check), install.sh helpers, docs. 23 tests pass on Windows. Next: owner authorizes the task 4 commit. |
+| Stunterm issues (2026-12-14) | **Board plan slice 4, Task 1 done in the working tree (uncommitted).** New: `projects` CLI verb; `stunterm/src/main/issues.js` bridge (execFile, owner actor, validation, exact text storage) + `stunterm/test/issues.test.js` (4). CLI 8 + store 13 + stunterm 53 tests pass on Windows. Earlier CLI work (tasks 1–4) committed on `feat/stunterm-issues`; nothing pushed; `install.sh` not run. Next: Task 2, the board view. |
 | Shifts relay (2026-12-05) | **In the working tree only; not committed or released.** `bin/shifts`, `skills/shifts`, `tests/test_shifts.py` (7 pass), `install.sh` lines. Left out of 0.19.0 pending the owner's decision. |
 | Free worker (2026-12-11) | **Built, tests pass, ran live on OpenCode + OpenRouter; released in 0.19.0. 0.19.1 (named models via `STUNTMAN_MODEL`) released.** `STUNTMAN_WORKER=free` rotates free models on OpenCode, Kilo, NVIDIA, OpenRouter (`bin/free-models`, `skills/free`). Kilo and NVIDIA not connected yet, so untested live. |
 | Capabilities file (2026-12-02) | **Released in 0.19.0, tests pass.** `CAPABILITIES.md` stub + rule block in `bin/scaffold`, `bin/capcheck` (paths exist, rows checked within 14 days, `HANDOFF.md` ≤ 8 KB), SessionStart hook `hooks/capabilities-inject.sh`, Stop guard runs capcheck, handoff and scaffold skills updated. First user: l-agents. |

@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('stunterm', {
   onError(callback) {
     ipcRenderer.on('error', (_event, message) => callback(message));
   },
+  onIssuesChanged(callback) {
+    ipcRenderer.on('issues:changed', (_event) => callback());
+  },
   rowMenu(address) {
     ipcRenderer.send('rowMenu', address);
   },
@@ -56,5 +59,26 @@ contextBridge.exposeInMainWorld('stunterm', {
   },
   newTerminal() {
     return ipcRenderer.invoke('newTerminal');
+  },
+  issuesLoad(projectKey) {
+    return ipcRenderer.invoke('issues:load', projectKey);
+  },
+  issuesShow(id) {
+    return ipcRenderer.invoke('issues:show', id);
+  },
+  issuesAdd(fields) {
+    return ipcRenderer.invoke('issues:add', fields);
+  },
+  issuesMove(id, status) {
+    return ipcRenderer.invoke('issues:move', id, status);
+  },
+  issuesEdit(id, fields) {
+    return ipcRenderer.invoke('issues:edit', id, fields);
+  },
+  issuesComment(id, text) {
+    return ipcRenderer.invoke('issues:comment', id, text);
+  },
+  issuesMenu(info) {
+    ipcRenderer.send('issues:menu', info);
   },
 });

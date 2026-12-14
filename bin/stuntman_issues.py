@@ -433,6 +433,9 @@ def _build_parser():
     p.add_argument("--all", action="store_true")
     p.add_argument("--json", action="store_true")
 
+    p = sub.add_parser("projects", prog="stunt issue projects")
+    p.add_argument("--json", action="store_true")
+
     p = sub.add_parser("show", prog="stunt issue show")
     p.add_argument("id", nargs="?")
     p.add_argument("--json", action="store_true")
@@ -505,6 +508,17 @@ def _cmd_list(conn, args):
             flag = f"  {issue.flag}" if issue.flag != "none" else ""
             print(f"{issue.id}  {issue.status}  {issue.priority}  "
                   f"{issue.assignee or '-'}{flag}  {_flat(issue.title)}")
+    return 0
+
+
+def _cmd_projects(conn, args):
+    rows = conn.execute("SELECT key, name, root FROM projects ORDER BY name").fetchall()
+    if args.json:
+        print(json.dumps([{"key": row[0], "name": row[1], "root": row[2]} for row in rows],
+                         ensure_ascii=False))
+    else:
+        for row in rows:
+            print(f"{row[0]}  {row[1]}  {row[2]}")
     return 0
 
 
@@ -582,6 +596,8 @@ def _dispatch(args, who):
             return _cmd_add(conn, args, who, by)
         if args.verb == "list":
             return _cmd_list(conn, args)
+        if args.verb == "projects":
+            return _cmd_projects(conn, args)
         if args.verb == "show":
             return _cmd_show(conn, args)
         if args.verb in ("comment", "review", "block"):

@@ -144,6 +144,30 @@ class TestIssueCli(unittest.TestCase):
         refused = run_cmd("exec", "x")
         self.assertEqual(refused.returncode, 2)
 
+    def test_projects(self):
+        global _CWD
+        other = self.tmp / "alpha"
+        other.mkdir()
+        _CWD = other
+        made = run("add", "beta", "--json")
+        self.assertEqual(made.returncode, 0, made.stderr)
+        self.assertEqual(json.loads(made.stdout)["project"], "ALPH")
+        _CWD = self.proj
+        listed = run("projects", "--json")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        projects = json.loads(listed.stdout)
+        self.assertEqual([p["name"] for p in projects], ["alpha", "proj"])
+        self.assertEqual([p["key"] for p in projects], ["ALPH", self.key])
+        for entry in projects:
+            self.assertEqual(set(entry), {"key", "name", "root"})
+            self.assertTrue(entry["root"])
+        plain = run("projects")
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertEqual(
+            plain.stdout.strip().splitlines(),
+            [f"{p['key']}  {p['name']}  {p['root']}" for p in projects],
+        )
+
     def test_agent_cannot_edit(self):
         made = json.loads(run("add", "x", "--json").stdout)
         r = run("edit", made["id"], "--title", "y")

@@ -1,5 +1,28 @@
 # HANDOFF
 
+## Stunterm issue board: Task 1, issue bridge — 2026-12-14
+
+**Branch `feat/stunterm-issues`, working tree, uncommitted.** Plan:
+`docs/superpowers/plans/2026-12-14-stunterm-board.md` (slice 4). Task 1 only.
+- `bin/stuntman_issues.py`: new `projects` verb (`projects [--json]`; rows
+  ordered by name; `--json` prints `[{key, name, root}]`, plain prints one
+  `KEY  name  root` line each). Open to agents (not in `OWNER_VERBS`).
+- `stunterm/src/main/issues.js` (new, CommonJS, no deps): `class Issues`
+  (`list/projects/show/add/move/edit/comment/remove`) + `pythonCommand`
+  (`STUNTERM_PYTHON`, else `python` on win32 / `python3`). Runs the real CLI
+  via `execFile` (never a shell) with `STUNTERM_ACTOR=owner` and
+  `PYTHONIOENCODING=utf-8`; rejects with the last non-empty stderr line.
+  Validates id/status/priority/assignee before spawning. Free text goes as
+  `--title=V`, `--message=V`, `-dV`, and the add title after `--`. Edit
+  assignee uses the `assign` verb (`none` clears).
+- Tests: `tests/test_issues_cli.py` +1 (`test_projects`, 8 pass);
+  `stunterm/test/issues.test.js` (new, 4 tests: round trip incl. exact
+  storage of `'--priority "x"\nمرحبا'` and `-m hi`, validation, missing
+  python; `npm test` 53 pass). Both suites green on Windows.
+- Pre-existing, unchanged: 86 `WinError 193` suite errors (tests exec
+  shebang scripts on Windows) and 2 fails in test_compatibility/test_shifts.
+- Next: Task 2, the board view (renderer, board-model, refresh).
+
 ## Stunterm issues: rules, store, CLI, shell routing — 2026-12-14
 
 **Branch `feat/stunterm-issues`. Tasks 1–3 committed there; task 4 done in
