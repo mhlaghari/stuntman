@@ -97,6 +97,7 @@ judgment + a surgical fix; **pick the cheapest worker that lands _close_**; veri
 
 ## Changelog
 
+- 2026-12-14 — Stunterm issues slice 2: agent pickup. `stunt issue take/handoff/next` plus owner-only `setup`; every change rewrites `<project root>/.stuntman/board.md` (In progress, Todo, In review, each card's last handoff) so agents find work inside the project folder; a managed block in the project's CLAUDE.md and AGENTS.md tells them how. Only the owner marks Done.
 - 2026-12-14 — Stunterm issues slice 1: `stunt issue` — a Linear-style tracker (pure move rules, SQLite store, project identity, CLI) routed from `bin/stunt` (before any backend check) and from the new `bin/stunt.cmd`; `install.sh` ships the helpers. Stunterm (desktop app, Windows and macOS) moves into scope; "a desktop agent launcher" leaves *Out (for now)*.
 - 2026-12-11 — `free` worker: rotates free models on OpenCode, Kilo, NVIDIA and OpenRouter through `opencode`, resting a limit until it resets; never selects a paid model; `/free` lists what is free and new.
 - 2026-12-02 — Project memory gains `CAPABILITIES.md` (what exists, one row per capability with proof): scaffold writes a stub and a separate capabilities block in the instruction file, `bin/capcheck` checks it, a SessionStart hook prints it, the Stop guard runs capcheck. Reason: an agent skimmed a 97 KB HANDOFF.md and called built features missing. Version 0.18.0.

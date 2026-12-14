@@ -29,6 +29,18 @@ def apply(card: Card, event: str, actor: str, value: str = "") -> Card:
         if value not in STATUSES:
             raise Refused(f"unknown status {value!r}")
         return Card(value)
+    if event == "take":
+        if actor not in ("owner", "agent"):
+            raise Refused(f"{actor} may not take a card")
+        if card.status != "todo":
+            raise Refused(f"{card.status} cards cannot be taken; only Todo")
+        return Card("in_progress")
+    if event == "handoff":
+        if actor not in ("owner", "agent"):
+            raise Refused(f"{actor} may not hand off a card")
+        if card.status in ("done", "cancelled"):
+            raise Refused(f"cannot hand off a {card.status} card")
+        return Card(card.status, card.flag, card.reason)
     if event == "review":
         if actor not in ("owner", "agent"):
             raise Refused(f"{actor} may not review a card")

@@ -26,6 +26,25 @@ class TestIssueRules(unittest.TestCase):
         self.assertEqual(go("in_review", "move", "owner", "done"), ("done", "none"))
         self.assertEqual(go("done", "move", "owner", "todo"), ("todo", "none"))
 
+    def test_take_only_from_todo(self):
+        for actor in ("agent", "owner"):
+            self.assertEqual(go("todo", "take", actor), ("in_progress", "none"))
+        for status in ("backlog", "in_progress", "in_review", "done", "cancelled"):
+            with self.assertRaises(Refused) as caught:
+                apply(Card(status), "take", "agent")
+            self.assertEqual(str(caught.exception), f"{status} cards cannot be taken; only Todo")
+        for actor in ("system", "robot"):
+            with self.assertRaises(Refused):
+                apply(Card("todo"), "take", actor)
+
+    def test_handoff_never_moves(self):
+        for status in ("backlog", "todo", "in_progress", "in_review"):
+            self.assertEqual(go(status, "handoff", "agent", "next step"), (status, "none"))
+            self.assertEqual(go(status, "handoff", "owner", "next step"), (status, "none"))
+        for status in ("done", "cancelled"):
+            with self.assertRaises(Refused):
+                apply(Card(status), "handoff", "agent", "x")
+
     def test_terminal_events_leave_resting_cards_alone(self):
         for status in ("backlog", "todo", "done", "cancelled"):
             for event in ("working", "blocked", "turn_end", "failed"):

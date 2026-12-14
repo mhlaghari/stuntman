@@ -72,19 +72,29 @@ stunt issue add "Fix login" --priority high
 stunt issue list                  # hides done and cancelled unless --all or --status
 stunt issue show PROJ-1           # STUNTERM_ISSUE=PROJ-1 supplies the ID
 stunt issue review PROJ-1 -m "looks good"
+stunt issue next --agent codex    # your In progress card, else the top free Todo card
+stunt issue take PROJ-1 --agent codex       # claim a Todo card
+stunt issue handoff PROJ-1 -m "done so far; next step; traps"
+stunt issue setup                 # owner: managed block in CLAUDE.md and AGENTS.md
 ```
 
-Verbs: `add`, `list`, `show`, `comment`, `review`, `block`, `move`, `assign`,
-`edit`, `delete`. Cards run Backlog → Todo → In progress → In review →
-Done / Cancelled.
+Verbs: `add`, `list`, `show`, `comment`, `review`, `block`, `take`,
+`handoff`, `next`, `move`, `assign`, `edit`, `delete`, `setup`. Cards run
+Backlog → Todo → In progress → In review → Done / Cancelled.
+
+Every change rewrites `<project root>/.stuntman/board.md` — In progress,
+Todo and In review with each card's last handoff — so agents find their
+work inside the project folder. `next` shows the card and the command to
+claim it; it never changes anything.
 
 Who can do what: an **agent** (`STUNTERM_ISSUE` or `CLAUDECODE` set, or a
-non-interactive stdin) may add, list, show, comment, review and block — its
-`add` always lands in Backlog, and it can never move an issue to Done or
-Cancelled, assign, edit or delete. You are the **owner** — the only one who
-can move, assign, edit or delete — when you type at an interactive prompt
-(`STUNTERM_ACTOR=owner` forces it). This stops accidents; it is not a
-security wall.
+non-interactive stdin) may add, list, show, comment, review, block, next,
+take and handoff — its `add` always lands in Backlog, `take` only works on
+Todo cards, and it can never move an issue to Done or Cancelled, assign,
+edit or delete. `setup` is owner-only. You are the **owner** — the only one
+who can move, assign, edit, delete or run setup — when you type at an
+interactive prompt (`STUNTERM_ACTOR=owner` forces it). This stops accidents;
+it is not a security wall.
 
 ## The pain point
 
