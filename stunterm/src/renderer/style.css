@@ -6,6 +6,7 @@ html, body {
 }
 
 body {
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: #1e1e1e;
@@ -52,6 +53,7 @@ body {
 }
 
 .term-host {
+  overflow: hidden;
   flex: 1;
   min-height: 0;
   padding: 4px 8px;
