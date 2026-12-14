@@ -20,13 +20,15 @@ case "${1:---claude}" in
   *) echo "usage: ./install.sh [--claude|--codex]" >&2; exit 2 ;;
 esac
 
-mkdir -p "$HOME/.claude/skills/floor/board/assets" "$HOME/.claude/skills/delegate" "$HOME/.claude/skills/relay" "$HOME/.claude/skills/scaffold" "$HOME/.claude/skills/handoff" "$HOME/.claude/skills/wiki" "$HOME/.claude/skills/launch" "$HOME/.claude/skills/usages" "$HOME/.claude/skills/dispatch" "$HOME/.local/bin"
+mkdir -p "$HOME/.claude/skills/floor/board/assets" "$HOME/.claude/skills/delegate" "$HOME/.claude/skills/relay" "$HOME/.claude/skills/shifts" "$HOME/.claude/skills/scaffold" "$HOME/.claude/skills/handoff" "$HOME/.claude/skills/wiki" "$HOME/.claude/skills/launch" "$HOME/.claude/skills/usages" "$HOME/.claude/skills/dispatch" "$HOME/.local/bin"
 cp "$HERE/skills/floor/SKILL.md" "$HOME/.claude/skills/floor/SKILL.md"
 cp "$HERE/skills/floor/board/index.html" "$HOME/.claude/skills/floor/board/index.html"
 cp "$HERE/skills/floor/board/assets/"* "$HOME/.claude/skills/floor/board/assets/"
 cp "$HERE/skills/runtime.md" "$HOME/.claude/skills/runtime.md"
 cp "$HERE/skills/delegate/SKILL.md" "$HOME/.claude/skills/delegate/SKILL.md"
 cp "$HERE/skills/relay/SKILL.md" "$HOME/.claude/skills/relay/SKILL.md"
+cp "$HERE/skills/shifts/SKILL.md" "$HOME/.claude/skills/shifts/SKILL.md"
+cp "$HERE/bin/shifts" "$HOME/.local/bin/shifts" && chmod +x "$HOME/.local/bin/shifts"
 cp "$HERE/skills/scaffold/SKILL.md" "$HOME/.claude/skills/scaffold/SKILL.md"
 cp "$HERE/skills/handoff/SKILL.md" "$HOME/.claude/skills/handoff/SKILL.md"
 cp "$HERE/skills/wiki/SKILL.md" "$HOME/.claude/skills/wiki/SKILL.md"
@@ -44,6 +46,7 @@ done
 
 echo "✓ /delegate skill  → ~/.claude/skills/delegate/"
 echo "✓ /relay skill     → ~/.claude/skills/relay/"
+echo "✓ /shifts skill    → ~/.claude/skills/shifts/"
 echo "✓ /scaffold skill  → ~/.claude/skills/scaffold/"
 echo "✓ /handoff skill   → ~/.claude/skills/handoff/"
 echo "✓ /wiki skill      → ~/.claude/skills/wiki/"

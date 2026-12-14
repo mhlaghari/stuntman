@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""A relay: a big job as small tasks, one fresh worker per task.
+
+  shifts plan <folder>                 a worker splits BRIEF.md into tasks.json
+  shifts run <folder> --check CMD      one shift per task, until all pass
+
+Each shift starts with an empty head. It reads BRIEF.md, HANDOFF.md (from the
+shift before) and SHIFTS.md (the host's record of what passed), does one task and
+rewrites HANDOFF.md. The host runs the check; a failed task goes to a new shift
+with the findings. Run again to continue where it stopped.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shlex
+import signal
+import subprocess
+import sys
+import time
+
+HANDOFF_LIMIT = 8192
+
+SHIFT = """You are one shift in a relay. You remember nothing. Earlier shifts left the files and a handoff.
+
+1. Read BRIEF.md, HANDOFF.md and SHIFTS.md. Then read only the files your task needs.
+2. Do ONLY your task. Do not start later tasks. Do not break what earlier shifts finished.
+3. Before you leave, rewrite HANDOFF.md for someone who has never seen this work, in under 6 KB:
+   ## Done (what exists, and which file does what)
+   ## Keep (decisions and names the next shifts must follow)
+   ## Next
+   ## Traps
+
+Your task {id}: {title}
+Do: {do}
+Done when: {done_when}
+"""
+
+PLAN = """Read BRIEF.md and any files it names. Do not build anything.
+Split the job into 4 to 10 small tasks, in order. One fresh worker with no memory does each task,
+so each must be small, concrete and checkable, and leave the work in a valid state.
+Write tasks.json: [{"id": "T1", "title": "...", "do": "...", "done_when": "..."}]
+Also write HANDOFF.md with the decisions every worker must share (names, data shapes, file layout, look)."""
+
+
+def work(command, prompt, folder, seconds):
+    """Run one worker. Returns None, or why it did not finish."""
+    process = subprocess.Popen(shlex.split(command) + [prompt], cwd=folder,
+                               stdin=subprocess.DEVNULL, start_new_session=True)
+    try:
+        code = process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        return f"The shift ran out of time after {seconds:.0f} s. Continue from what is on disk."
+    return None if code == 0 else f"The worker exited with code {code}."
+
+
+def check(command, folder):
+    if not command:
+        return None
+    result = subprocess.run(command, shell=True, cwd=folder, capture_output=True, text=True, timeout=600)
+    if result.returncode == 0:
+        return None
+    return "The host check failed:\n" + (result.stdout + result.stderr)[-3000:]
+
+
+def read_tasks(path):
+    tasks = json.loads(path.read_text())
+    if not isinstance(tasks, list) or not tasks:
+        raise ValueError("tasks.json must be a list with at least one task")
+    for task in tasks:
+        for key in ("id", "title", "do", "done_when"):
+            if not isinstance(task.get(key), str) or not task[key].strip():
+                raise ValueError(f"every task needs a non-empty '{key}'")
+    if len({t["id"] for t in tasks}) != len(tasks):
+        raise ValueError("task ids must be different")
+    return tasks
+
+
+def note(folder, line):
+    path = folder / "SHIFTS.md"
+    old = path.read_text() if path.exists() else "# Shifts (written by the host)\n"
+    path.write_text(old + f"- {line}\n")
+    print(line, flush=True)
+
+
+def one_task(args, folder, task, final):
+    """Fresh shifts on one task until it passes or the tries run out."""
+    handoff = folder / "HANDOFF.md"
+    findings = None
+    for attempt in range(1, args.tries + 1):
+        before = handoff.read_text() if handoff.exists() else ""
+        prompt = SHIFT.format(**task)
+        if findings:
+            prompt += "\nThe last shift on this task did not pass.\n" + findings
+        started = time.time()
+        findings = work(args.worker, prompt, folder, args.minutes * 60)
+        after = handoff.read_text() if handoff.exists() else ""
+        if not findings:
+            findings = check(args.check, folder) or (final and check(args.final_check, folder)) or None
+        if not findings and after == before:
+            findings = "HANDOFF.md was not updated. Rewrite it for the next shift."
+        if not findings and len(after.encode()) > HANDOFF_LIMIT:
+            findings = "HANDOFF.md is over 8 KB. Shorten it."
+        verdict = "passed" if not findings else "failed: " + findings.splitlines()[0]
+        note(folder, f"{task['id']} {task['title']} — shift {attempt}, {time.time() - started:.0f} s, {verdict}")
+        if not findings:
+            return True
+    return False
+
+
+def run(args, folder):
+    state_path = folder / ".stuntman" / "shifts.json"
+    if state_path.exists():
+        state = json.loads(state_path.read_text())
+    else:
+        state = {"tasks": read_tasks(folder / "tasks.json"), "done": []}
+    state_path.parent.mkdir(exist_ok=True)
+    # The host's copy is the truth: a worker cannot drop or rewrite tasks mid-run.
+    last = state["tasks"][-1]["id"]
+    for task in state["tasks"]:
+        if task["id"] in state["done"]:
+            continue
+        passed = one_task(args, folder, task, task["id"] == last)
+        if passed:
+            state["done"].append(task["id"])
+        state_path.write_text(json.dumps(state, indent=1))
+        if not passed:
+            print(f"stopped at {task['id']}", flush=True)
+            return 1
+    print("all tasks passed", flush=True)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("mode", choices=["plan", "run"])
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--worker", default="llh worker -p", help="command; the prompt is added as the last argument")
+    parser.add_argument("--check", help="shell command run in the folder after every shift")
+    parser.add_argument("--final-check", help="stricter check, also run on the last task")
+    parser.add_argument("--tries", type=int, default=3)
+    parser.add_argument("--minutes", type=float, default=20)
+    args = parser.parse_args()
+    folder = args.folder.resolve()
+    if not (folder / "BRIEF.md").is_file():
+        parser.error("the folder needs BRIEF.md")
+    if args.mode == "run":
+        return run(args, folder)
+    problem = work(args.worker, PLAN, folder, args.minutes * 60)
+    if problem:
+        print(problem)
+        return 1
+    try:
+        tasks = read_tasks(folder / "tasks.json")
+    except (OSError, ValueError) as error:
+        print(f"no usable plan: {error}")
+        return 1
+    for task in tasks:
+        print(f"{task['id']}  {task['title']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

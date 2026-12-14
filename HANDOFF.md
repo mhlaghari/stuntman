@@ -1,5 +1,11 @@
 # HANDOFF
 
+## First real use of `free` — 2026-12-12 (Pencil Garden)
+- Three units on free OpenCode models, $0, all passed review. OpenRouter Muse
+  Ember was rate limited for real and the worker moved to the next model.
+- Gotcha: iCloud had offloaded project files; reads and builds hang until
+  `brctl download` fetches them.
+
 ## Free worker built — 2026-12-11
 
 **Released as 0.19.0 on 2026-12-12**, together with the 0.18.0 work below.
@@ -12,7 +18,7 @@ CI green; Claude Code plugin updated to 0.19.0 on this Mac.
 - 0.19.1, released 2026-12-12: `free` honours `STUNTMAN_MODEL` (it ignored it);
   delegate skill says a named worker or model beats the default. Codex updated
   from this folder (so it also has the unreleased `shifts` files).
-- **Next:** a large build test of the `free` worker; owner decides whether to release `shifts`.
+- **Next:** the large build test of the `free` worker is on hold (owner, 2026-12-12); owner decides whether to release `shifts`.
 - `bin/free-models` (list / exec / resume), `STUNTMAN_WORKER=free` in `bin/stunt`,
   `skills/free`, delegate skill, `install.sh`, README, `tests/test_free.py` (7).
 - Live: three parallel tasks landed on three limits (OpenCode Muse Ember, OpenCode
