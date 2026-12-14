@@ -1,0 +1,11 @@
+{
+  "name": "stunterm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop window for herdr-core terminals",
+  "main": "src/main/app.js",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "electron ."
+  }
+}
