@@ -42,4 +42,7 @@ contextBridge.exposeInMainWorld('stunterm', {
   paste() {
     return ipcRenderer.invoke('paste');
   },
+  newTerminal() {
+    return ipcRenderer.invoke('newTerminal');
+  },
 });

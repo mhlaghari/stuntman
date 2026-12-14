@@ -14,6 +14,16 @@ content.id = 'content';
 const sidebar = document.createElement('div');
 sidebar.id = 'sidebar';
 
+const newBtn = document.createElement('button');
+newBtn.id = 'new-terminal';
+newBtn.type = 'button';
+newBtn.textContent = '+ New terminal';
+sidebar.appendChild(newBtn);
+
+const sidebarList = document.createElement('div');
+sidebarList.id = 'sidebar-list';
+sidebar.appendChild(sidebarList);
+
 const main = document.createElement('div');
 main.id = 'main';
 
@@ -29,6 +39,7 @@ document.body.appendChild(content);
 
 let lastState = null;
 let selectedAddress = null;
+let pendingSelectAddress = null; // set by a new terminal, selected once it shows up in a state
 let pane = null; // { term, fit, host }
 let paneId = null; // id from main; null until the attach reply arrives
 let attachSerial = 0;
@@ -156,6 +167,17 @@ function selectTerminal(address) {
   }).catch(() => { /* the reply never comes; the pane shows nothing */ });
 }
 
+function stateHasAddress(state, address) {
+  const projects = Array.isArray(state.projects) ? state.projects : [];
+  for (const project of projects) {
+    if (!Array.isArray(project.terminals)) continue;
+    for (const terminal of project.terminals) {
+      if (terminal.address === address) return true;
+    }
+  }
+  return false;
+}
+
 function render(state) {
   const s = state || {};
   lastState = s;
@@ -167,13 +189,13 @@ function render(state) {
     topbar.hidden = false;
     topbar.textContent = 'herdr is not connected: ' + (s.error || '');
   }
-  sidebar.textContent = '';
+  sidebarList.textContent = '';
   const projects = Array.isArray(s.projects) ? s.projects : [];
   for (const project of projects) {
     const header = document.createElement('div');
     header.className = 'project';
     header.textContent = project.name;
-    sidebar.appendChild(header);
+    sidebarList.appendChild(header);
     for (const terminal of project.terminals) {
       let className = 'row';
       if (!connected) className += ' grey';
@@ -208,8 +230,15 @@ function render(state) {
           selectTerminal(terminal.address);
         }
       });
-      sidebar.appendChild(row);
+      sidebarList.appendChild(row);
     }
+  }
+  // The 'created' event can arrive after the newTerminal reply; attach needs
+  // the address in the terminals Map, so select only once it shows up here.
+  if (pendingSelectAddress !== null && stateHasAddress(s, pendingSelectAddress)) {
+    const address = pendingSelectAddress;
+    pendingSelectAddress = null;
+    selectTerminal(address);
   }
 }
 
@@ -231,6 +260,25 @@ window.addEventListener('blur', () => {
 window.stunterm.onSelect((address) => {
   if (typeof address !== 'string' || address === '') return;
   selectTerminal(address);
+});
+
+newBtn.addEventListener('click', () => {
+  newBtn.disabled = true;
+  const reenable = () => { newBtn.disabled = false; };
+  window.stunterm.newTerminal().then((res) => {
+    reenable();
+    if (res == null) return; // the picker was cancelled
+    if (res.error) {
+      // Shown until the next state replaces the top bar.
+      topbar.hidden = false;
+      topbar.textContent = res.error;
+      return;
+    }
+    if (typeof res.address !== 'string' || res.address === '') return;
+    // The terminal may already be listed if its 'created' event beat this reply.
+    if (lastState && stateHasAddress(lastState, res.address)) selectTerminal(res.address);
+    else pendingSelectAddress = res.address;
+  }).catch(reenable);
 });
 
 window.stunterm.onState(render);

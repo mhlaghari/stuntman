@@ -29,6 +29,9 @@ the working tree. Nothing pushed; `install.sh` not run.** Plan:
   `stuntman-floor-run` starts the bash script directly and Python raises `WinError 193`.
   Call the worker CLI directly on Windows, or fix that next.
 - Next: slice 2 (app shell, one pane). Task 4 is committed.
+- Stunterm window slice 2 task 6 (working tree, uncommitted): "+ New terminal"
+  button (folder picker → `terminal.run`), row labels fall back to "program
+  address", `stunterm/README.md`; tests in `stunterm/test/newterm.test.js`.
 
 ## First real use of `free` — 2026-12-12 (Pencil Garden)
 - Three units on free OpenCode models, $0, all passed review. OpenRouter Muse

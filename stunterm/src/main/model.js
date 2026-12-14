@@ -120,12 +120,19 @@ function describe(record) {
   const argv0 = (foreground && Array.isArray(foreground.argv) && foreground.argv[0])
     || (Array.isArray(rec.argv) && rec.argv[0])
     || '';
-  const label = baseName(
-    (typeof rec.name === 'string' && rec.name !== '' ? rec.name : '')
-    || agent || foregroundName || argv0
-  );
+  const address = typeof rec.address === 'string' ? rec.address : '';
+  let label;
+  if (typeof rec.name === 'string' && rec.name !== '') {
+    label = rec.name;
+  } else if (agent !== '') {
+    label = agent;
+  } else {
+    const program = stripExe(baseName(foregroundName !== '' ? foregroundName : argv0));
+    label = program !== '' && address !== '' ? program + ' ' + address : program;
+  }
+  label = baseName(label);
   return {
-    address: typeof rec.address === 'string' ? rec.address : '',
+    address,
     label,
     agent,
     state,
@@ -231,6 +238,10 @@ function groupByProject(terminals, rootOf) {
   return projects;
 }
 
+function runParams(folder) {
+  return { cwd: folder, keep: true, no_parent: true, no_notify: true, wait: false };
+}
+
 function buildState(input) {
   const opts = input || {};
   const connected = Boolean(opts.connected);
@@ -246,4 +257,4 @@ function buildState(input) {
   return { connected, error: opts.error || '', projects };
 }
 
-module.exports = { applyEvent, describe, projectRoot, groupByProject, buildState };
+module.exports = { applyEvent, describe, projectRoot, groupByProject, buildState, runParams };

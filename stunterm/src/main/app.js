@@ -1,12 +1,12 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, dialog } = require('electron');
 const { execFileSync } = require('node:child_process');
 const { writeFileSync } = require('node:fs');
 const os = require('node:os');
 const { join } = require('node:path');
 const { HcClient, hcCommand } = require('./hc.js');
-const { applyEvent, buildState, projectRoot } = require('./model.js');
+const { applyEvent, buildState, projectRoot, runParams } = require('./model.js');
 const { Panes } = require('./panes.js');
 
 const SEND_COALESCE_MS = 100;
@@ -220,6 +220,23 @@ ipcMain.handle('copy', (_event, text) => {
 });
 
 ipcMain.handle('paste', () => clipboard.readText());
+
+// The folder comes from the system picker here, never from the renderer.
+ipcMain.handle('newTerminal', async () => {
+  if (!connected) {
+    return { error: lastError !== '' ? 'herdr is not connected: ' + lastError : 'herdr is not connected' };
+  }
+  const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+  if (picked.canceled || !Array.isArray(picked.filePaths) || picked.filePaths.length === 0) return null;
+  try {
+    const result = await client.call('terminal.run', runParams(picked.filePaths[0]));
+    const address = result && typeof result.address === 'string' ? result.address : '';
+    if (address === '') return { error: 'terminal.run returned no address' };
+    return { address };
+  } catch (e) {
+    return { error: e && e.message ? e.message : String(e) };
+  }
+});
 
 function createWindow() {
   win = new BrowserWindow({

@@ -701,6 +701,7 @@ MIT
 
 ## Changelog
 
+- 2026-12-14 — `stunterm/`: the herdr-core window gained "+ New terminal" (folder picker → `terminal.run`); see `stunterm/README.md` (uncommitted).
 - 2026-12-12 — `free` uses only the models named in `STUNTMAN_MODEL`; a worker or model you name beats the default (0.19.1).
 - 2026-12-11 — `free` worker and `/free`: free models on OpenCode, Kilo, NVIDIA and OpenRouter, rotating when a limit is hit.
 - 2026-10-20 — Floor keeps background subagents after the parent's turn ends (0.15.1).
