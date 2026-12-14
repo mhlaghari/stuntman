@@ -1,0 +1,364 @@
+"""SQLite store and project identity for stunterm issues. Standard library only."""
+import contextlib
+import os
+import re
+import sqlite3
+import subprocess
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+import stuntman_issue_rules as rules
+from stuntman_issue_rules import Refused
+
+ASSIGNEE_RE = re.compile(r"^[A-Za-z0-9_.:-]+$")
+
+_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS projects (
+        key TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        root TEXT NOT NULL,
+        match TEXT NOT NULL,
+        next_number INTEGER NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS issues (
+        id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        priority TEXT NOT NULL DEFAULT 'none',
+        status TEXT NOT NULL DEFAULT 'backlog',
+        assignee TEXT NOT NULL DEFAULT '',
+        flag TEXT NOT NULL DEFAULT 'none',
+        reason TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        issue_id TEXT NOT NULL,
+        time TEXT NOT NULL,
+        by TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        text TEXT NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS issues_project ON issues(project)",
+    "CREATE INDEX IF NOT EXISTS activity_issue ON activity(issue_id)",
+)
+
+_ISSUE_COLS = ("id, project, number, title, description, priority, status, "
+               "assignee, flag, reason, created_by, created_at, updated_at")
+
+
+@dataclass
+class Project:
+    key: str
+    name: str
+    root: str
+
+
+@dataclass
+class Issue:
+    id: str
+    project: str
+    number: int
+    title: str
+    description: str
+    priority: str
+    status: str
+    assignee: str
+    flag: str
+    reason: str
+    created_by: str
+    created_at: str
+    updated_at: str
+
+
+def home():
+    override = os.environ.get("STUNTERM_HOME")
+    if override:
+        return Path(override)
+    return Path.home() / ".stuntman" / "stunterm"
+
+
+def open_db():
+    folder = home()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "issues.db"
+    conn = None
+    try:
+        conn = sqlite3.connect(str(path), isolation_level=None)
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("BEGIN IMMEDIATE")
+        for statement in _SCHEMA:
+            conn.execute(statement)
+        conn.execute("COMMIT")
+    except sqlite3.Error as error:
+        if conn is not None:
+            conn.close()
+        raise Refused(f"cannot open {path}: {error}")
+    return conn
+
+
+@contextlib.contextmanager
+def _tx(conn):
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+    else:
+        conn.execute("COMMIT")
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")  # noqa: UP017 (Python < 3.11)
+
+
+def _norm_id(issue_id):
+    return issue_id.strip().upper()
+
+
+def _is_home_or_root(path):
+    return path == Path.home().resolve() or path == path.parent
+
+
+def _git_common_dir(folder):
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
+    if proc.returncode != 0:
+        return None
+    out = proc.stdout.strip()
+    return Path(out) if out else None
+
+
+def project_root(folder):
+    path = Path(folder).resolve()
+    if _is_home_or_root(path):
+        return None
+    common = _git_common_dir(path)
+    result = path if common is None else common.parent
+    if _is_home_or_root(result):
+        return None
+    return str(result)
+
+
+def _match_key(root):
+    real = os.path.realpath(root)
+    try:
+        insensitive = os.path.samefile(real, real.swapcase())
+    except OSError:
+        insensitive = False
+    return real.casefold() if insensitive else real
+
+
+def _base_key(name, key=None):
+    if key and key.strip():
+        return key.strip().upper()
+    letters = [c for c in name if c.isascii() and c.isalnum()]
+    base = "".join(letters[:4]).upper()
+    return base or "PRJ"
+
+
+def project_for(conn, folder, key=None):
+    root = project_root(folder)
+    if root is None:
+        raise Refused("no project here; pass -p")
+    match = _match_key(root)
+    with _tx(conn):
+        row = conn.execute(
+            'SELECT key, name, root FROM projects WHERE match = ?', (match,)
+        ).fetchone()
+        if row is not None:
+            return Project(row[0], row[1], row[2])
+        name = Path(root).name
+        base = _base_key(name, key)
+        taken = {r[0] for r in conn.execute("SELECT key FROM projects")}
+        candidate = base
+        suffix = 2
+        while candidate in taken:
+            candidate = f"{base}{suffix}"
+            suffix += 1
+        conn.execute(
+            'INSERT INTO projects(key, name, root, match, next_number) VALUES (?, ?, ?, ?, 1)',
+            (candidate, name, root, match),
+        )
+    return Project(candidate, name, root)
+
+
+def find_project(conn, key_or_name):
+    needle = key_or_name.strip().casefold()
+    rows = conn.execute("SELECT key, name, root FROM projects").fetchall()
+    for key, name, root in rows:
+        if key.casefold() == needle:
+            return Project(key, name, root)
+    for key, name, root in rows:
+        if name.casefold() == needle:
+            return Project(key, name, root)
+    raise Refused(f"no project {key_or_name!r}")
+
+
+def _check(priority, status, assignee):
+    if priority not in rules.PRIORITIES:
+        raise Refused(f"unknown priority {priority!r}")
+    if status not in rules.STATUSES:
+        raise Refused(f"unknown status {status!r}")
+    if assignee and not ASSIGNEE_RE.match(assignee):
+        raise Refused(f"bad assignee {assignee!r}")
+
+
+def _log(conn, issue_id, now, by, kind, text):
+    conn.execute(
+        "INSERT INTO activity(issue_id, time, by, kind, text) VALUES (?, ?, ?, ?, ?)",
+        (issue_id, now, by, kind, text),
+    )
+
+
+def add(conn, project, title, *, description="", priority="none", assignee="",
+        status="backlog", by="owner"):
+    title = title.strip()
+    if not title:
+        raise Refused("empty title")
+    _check(priority, status, assignee)
+    now = _now()
+    with _tx(conn):
+        row = conn.execute(
+            "SELECT next_number FROM projects WHERE key = ?", (project.key,)
+        ).fetchone()
+        if row is None:
+            raise Refused(f"no such project {project.key}")
+        number = row[0]
+        conn.execute(
+            "UPDATE projects SET next_number = ? WHERE key = ?", (number + 1, project.key)
+        )
+        issue_id = f"{project.key}-{number}"
+        conn.execute(
+            "INSERT INTO issues (id, project, number, title, description, priority, status,"
+            " assignee, flag, reason, created_by, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'none', '', ?, ?, ?)",
+            (issue_id, project.key, number, title, description, priority, status,
+             assignee, by, now, now),
+        )
+        _log(conn, issue_id, now, by, "created", title)
+    return get(conn, issue_id)
+
+
+def get(conn, issue_id):
+    row = conn.execute(
+        f"SELECT {_ISSUE_COLS} FROM issues WHERE id = ?", (_norm_id(issue_id),)
+    ).fetchone()
+    if row is None:
+        raise Refused(f"no such issue {issue_id!r}")
+    return Issue(*row)
+
+
+def list_issues(conn, project=None, status=None):
+    sql = f"SELECT {_ISSUE_COLS} FROM issues"
+    clauses, args = [], []
+    if project is not None:
+        clauses.append("project = ?")
+        args.append(project.key if isinstance(project, Project) else str(project))
+    if status is not None:
+        clauses.append("status = ?")
+        args.append(status)
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY project, number"
+    return [Issue(*row) for row in conn.execute(sql, args)]
+
+
+def update(conn, issue_id, event, actor, value="", message="", by=""):
+    key = _norm_id(issue_id)
+    with _tx(conn):
+        row = conn.execute(
+            "SELECT status, flag, reason FROM issues WHERE id = ?", (key,)
+        ).fetchone()
+        if row is None:
+            raise Refused(f"no such issue {issue_id!r}")
+        card = rules.apply(rules.Card(row[0], row[1], row[2]), event, actor, value)
+        now = _now()
+        conn.execute(
+            "UPDATE issues SET status = ?, flag = ?, reason = ?, updated_at = ? WHERE id = ?",
+            (card.status, card.flag, card.reason, now, key),
+        )
+        _log(conn, key, now, by, "move", f"{row[0]} -> {card.status}")
+        if message:
+            _log(conn, key, now, by, "comment", message)
+    return get(conn, key)
+
+
+def edit(conn, issue_id, *, title=None, description=None, priority=None,
+         assignee=None, by="owner"):
+    key = _norm_id(issue_id)
+    if title is not None:
+        title = title.strip()
+        if not title:
+            raise Refused("empty title")
+    if priority is not None and priority not in rules.PRIORITIES:
+        raise Refused(f"unknown priority {priority!r}")
+    if assignee is not None and assignee and not ASSIGNEE_RE.match(assignee):
+        raise Refused(f"bad assignee {assignee!r}")
+    now = _now()
+    with _tx(conn):
+        row = conn.execute(
+            "SELECT title, description, priority, assignee FROM issues WHERE id = ?", (key,)
+        ).fetchone()
+        if row is None:
+            raise Refused(f"no such issue {issue_id!r}")
+        old_title, old_desc, old_priority, old_assignee = row
+        new_title = old_title if title is None else title
+        new_desc = old_desc if description is None else description
+        new_priority = old_priority if priority is None else priority
+        new_assignee = old_assignee if assignee is None else assignee
+        changes = []
+        if new_title != old_title:
+            changes.append(f"title: {old_title} -> {new_title}")
+        if new_desc != old_desc:
+            changes.append("description changed")
+        if new_priority != old_priority:
+            changes.append(f"priority: {old_priority} -> {new_priority}")
+        if new_assignee != old_assignee:
+            changes.append(f"assignee: {old_assignee or 'none'} -> {new_assignee or 'none'}")
+        conn.execute(
+            "UPDATE issues SET title = ?, description = ?, priority = ?, assignee = ?,"
+            " updated_at = ? WHERE id = ?",
+            (new_title, new_desc, new_priority, new_assignee, now, key),
+        )
+        if changes:
+            _log(conn, key, now, by, "edit", "; ".join(changes))
+    return get(conn, key)
+
+
+def comment(conn, issue_id, text, by):
+    key = _norm_id(issue_id)
+    with _tx(conn):
+        if conn.execute("SELECT 1 FROM issues WHERE id = ?", (key,)).fetchone() is None:
+            raise Refused(f"no such issue {issue_id!r}")
+        _log(conn, key, _now(), by, "comment", text)
+
+
+def delete(conn, issue_id):
+    key = _norm_id(issue_id)
+    with _tx(conn):
+        if conn.execute("SELECT 1 FROM issues WHERE id = ?", (key,)).fetchone() is None:
+            raise Refused(f"no such issue {issue_id!r}")
+        conn.execute("DELETE FROM issues WHERE id = ?", (key,))
+        conn.execute("DELETE FROM activity WHERE issue_id = ?", (key,))
+
+
+def activity(conn, issue_id):
+    return conn.execute(
+        "SELECT time, by, kind, text FROM activity WHERE issue_id = ? ORDER BY id",
+        (_norm_id(issue_id),),
+    ).fetchall()
