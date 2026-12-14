@@ -1,3 +1,15 @@
+/* Colours from the VS Code theme "Laghari Labs Arcade (Parchment)". */
+:root {
+  --ink: #0E0E12;
+  --red: #FF4D2E;
+  --yellow: #FFD23F;
+  --cream: #E8DFC6;
+  --cream-deep: #E0D6BA;
+  --cream-line: #CDC3AA;
+  --paper: #F2EBDA;
+  --blue: #1E4FB5;
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -9,16 +21,18 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: #1e1e1e;
-  color: #d4d4d4;
+  background: var(--paper);
+  color: #2B2730;
   font-family: "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
+  user-select: none;
 }
 
 #topbar {
   padding: 6px 12px;
-  background: #5a1e1e;
-  color: #ffb4b4;
+  background: var(--red);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 #topbar[hidden] { display: none; }
@@ -29,76 +43,85 @@ body {
   min-height: 0;
 }
 
+#rail {
+  width: 44px;
+  min-width: 44px;
+  background: var(--red);
+  color: var(--ink);
+}
+
+.rail-item {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 3px solid var(--yellow);
+  font: 700 14px Consolas, monospace;
+}
+
 #sidebar {
   width: 260px;
   min-width: 260px;
-  border-right: 1px solid #333333;
-  padding: 8px 0;
   display: flex;
   flex-direction: column;
+  padding-top: 8px;
+  background: var(--cream);
+  border-right: 1px solid var(--cream-line);
 }
 
 #sidebar-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding-bottom: 8px;
 }
 
 #new-terminal {
-  margin: 0 8px 8px;
-  padding: 5px 10px;
-  background: #2d2d2d;
-  color: #d4d4d4;
-  border: 1px solid #3c3c3c;
-  border-radius: 3px;
+  margin: 0 10px 10px;
+  padding: 7px 10px;
+  background: var(--red);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 4px;
   font: inherit;
-  text-align: left;
+  font-weight: 600;
   cursor: pointer;
 }
 
-#new-terminal:hover {
-  background: #3c3c3c;
-}
+#new-terminal:hover { background: #FF6B50; }
 
 #new-terminal:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-#main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-#main .placeholder {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #777777;
-}
-
-.term-host {
-  overflow: hidden;
-  flex: 1;
-  min-height: 0;
-  padding: 4px 8px;
-}
-
-.term-host .xterm {
-  height: 100%;
-}
-
 .project {
-  padding: 8px 12px 2px;
-  font-weight: 600;
-  color: #569cd6;
+  margin-top: 6px;
+  padding: 4px 12px;
+  background: var(--cream-deep);
+  border-top: 1px solid var(--cream-line);
+  border-bottom: 1px solid var(--cream-line);
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .row {
-  padding: 4px 12px;
+  min-height: 30px;
+  padding: 6px 12px 6px 16px;
+  cursor: pointer;
+}
+
+.row:hover { background: var(--cream-deep); }
+
+.row.selected,
+.row.selected:hover {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.row:focus-visible {
+  outline: 2px solid #3A86FF;
+  outline-offset: -2px;
 }
 
 .row .head {
@@ -114,22 +137,78 @@ body {
 }
 
 .row .state {
-  color: #6a9955;
+  color: #1D6B52;
   white-space: nowrap;
+  font-weight: 600;
 }
 
-.row.blocked {
-  background: #4d3a00;
+.row.selected .state { color: var(--ink); }
+
+.row.blocked { box-shadow: inset 4px 0 0 var(--red); }
+
+.row.blocked .state,
+.note { color: #B3260E; font-weight: 600; }
+
+.note[hidden] { display: none; }
+
+.row.grey { opacity: 0.45; }
+
+#main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-.row.blocked .state {
-  color: #e2c08d;
+#pane-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--yellow);
+  border-bottom: 1px solid #E6B800;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
-.row.grey {
-  opacity: 0.45;
+#pane-head[hidden] { display: none; }
+
+#pane-tab {
+  padding: 7px 16px;
+  background: #FFE59A;
+  border-top: 2px solid var(--red);
+  color: var(--ink);
+  font-weight: 600;
 }
 
-.note {
-  color: #e2c08d;
+#pane-folder {
+  color: #4A3F00;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#main .placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #FFE59A;
+  color: var(--ink);
+}
+
+.term-host {
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  padding: 6px 10px;
+  background: var(--blue);
+}
+
+.term-host .xterm { height: 100%; }
+
+#statusbar {
+  padding: 3px 12px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: pre;
 }

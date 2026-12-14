@@ -27,15 +27,34 @@ sidebar.appendChild(sidebarList);
 const main = document.createElement('div');
 main.id = 'main';
 
+const rail = document.createElement('div');
+rail.id = 'rail';
+const railMark = document.createElement('div');
+railMark.className = 'rail-item';
+railMark.title = 'Terminals';
+railMark.textContent = '>_';
+rail.appendChild(railMark);
+
+const paneHead = document.createElement('div');
+paneHead.id = 'pane-head';
+paneHead.hidden = true;
+const paneTab = document.createElement('span');
+paneTab.id = 'pane-tab';
+const paneFolder = document.createElement('span');
+paneFolder.id = 'pane-folder';
+paneHead.append(paneTab, paneFolder);
+main.appendChild(paneHead);
+
+const statusBar = document.createElement('div');
+statusBar.id = 'statusbar';
+
 const placeholder = document.createElement('div');
 placeholder.className = 'placeholder';
 placeholder.textContent = 'Pick a terminal';
 main.appendChild(placeholder);
 
-content.appendChild(sidebar);
-content.appendChild(main);
-document.body.appendChild(topbar);
-document.body.appendChild(content);
+content.append(rail, sidebar, main);
+document.body.append(topbar, content, statusBar);
 
 let lastState = null;
 let selectedAddress = null;
@@ -103,6 +122,16 @@ function attachKeyHandler(term) {
   });
 }
 
+// "Laghari Labs Arcade (Parchment)" terminal colours.
+const TERM_THEME = {
+  background: '#1E4FB5', foreground: '#F2EBDA', cursor: '#FFD23F', cursorAccent: '#0E0E12',
+  selectionBackground: '#FFD23F66', selectionInactiveBackground: '#FFD23F33',
+  black: '#0B2657', red: '#FFB3A3', green: '#6FE7C4', yellow: '#FFD23F',
+  blue: '#A9CBFF', magenta: '#D3C2FF', cyan: '#8FE9F7', white: '#E8DFC6',
+  brightBlack: '#9FB4E0', brightRed: '#FFCFC4', brightGreen: '#A3F2DA', brightYellow: '#FFE38A',
+  brightBlue: '#CDE0FF', brightMagenta: '#E5DBFF', brightCyan: '#BDF3FB', brightWhite: '#FFFFFF',
+};
+
 function makePane() {
   if (placeholder.parentNode) placeholder.remove();
   const host = document.createElement('div');
@@ -112,12 +141,15 @@ function makePane() {
     fontFamily: 'Consolas, "Courier New", monospace',
     fontSize: 13,
     scrollback: 5000,
+    theme: TERM_THEME,
   };
   if (isWindows) options.windowsPty = { backend: 'conpty' };
   const term = new Terminal(options);
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(host);
+  // A click in the padding around the screen should still focus the terminal.
+  host.addEventListener('mouseup', () => term.focus());
   fit.fit();
   attachKeyHandler(term);
   term.onData((data) => {
@@ -149,6 +181,10 @@ function selectTerminal(address) {
   const serial = ++attachSerial;
   pane = makePane();
   markRows();
+  if (lastState) {
+    renderChrome(lastState, Boolean(lastState.connected));
+    pane.fit.fit();
+  }
   window.stunterm.attach(address, pane.term.cols, pane.term.rows).then((res) => {
     if (serial !== attachSerial) return; // a newer click owns the pane now
     if (!res || res.superseded) return;
@@ -178,6 +214,100 @@ function stateHasAddress(state, address) {
   return false;
 }
 
+const rowByAddress = new Map();
+const headerById = new Map();
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function makeRow(address) {
+  const row = document.createElement('div');
+  row.tabIndex = 0;
+  row.setAttribute('role', 'button');
+  row.dataset.address = address;
+  const head = document.createElement('div');
+  head.className = 'head';
+  const label = document.createElement('span');
+  label.className = 'label';
+  const stateWord = document.createElement('span');
+  stateWord.className = 'state';
+  head.append(label, stateWord);
+  const note = document.createElement('div');
+  note.className = 'note';
+  row.append(head, note);
+  row.addEventListener('click', () => { selectTerminal(address); });
+  row.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      selectTerminal(address);
+    }
+  });
+  return { row, label, stateWord, note };
+}
+
+// Keeps every existing element and only changes what differs, so an update that
+// arrives between mouse down and mouse up cannot swallow the click.
+function renderList(s, connected) {
+  const wanted = [];
+  const seenRows = new Set();
+  const seenHeaders = new Set();
+  const projects = Array.isArray(s.projects) ? s.projects : [];
+  for (const project of projects) {
+    let header = headerById.get(project.id);
+    if (!header) {
+      header = document.createElement('div');
+      header.className = 'project';
+      headerById.set(project.id, header);
+    }
+    setText(header, project.name);
+    seenHeaders.add(project.id);
+    wanted.push(header);
+    for (const terminal of project.terminals) {
+      let parts = rowByAddress.get(terminal.address);
+      if (!parts) {
+        parts = makeRow(terminal.address);
+        rowByAddress.set(terminal.address, parts);
+      }
+      let className = 'row';
+      if (!connected) className += ' grey';
+      if (terminal.state === 'blocked') className += ' blocked';
+      if (terminal.address === selectedAddress) className += ' selected';
+      if (parts.row.className !== className) parts.row.className = className;
+      setText(parts.label, terminal.label);
+      setText(parts.stateWord, terminal.state);
+      setText(parts.note, terminal.note || '');
+      parts.note.hidden = !terminal.note;
+      seenRows.add(terminal.address);
+      wanted.push(parts.row);
+    }
+  }
+  wanted.forEach((el, i) => {
+    if (sidebarList.children[i] !== el) sidebarList.insertBefore(el, sidebarList.children[i] || null);
+  });
+  while (sidebarList.children.length > wanted.length) sidebarList.lastChild.remove();
+  for (const address of rowByAddress.keys()) if (!seenRows.has(address)) rowByAddress.delete(address);
+  for (const id of headerById.keys()) if (!seenHeaders.has(id)) headerById.delete(id);
+}
+
+// The tab above the pane and the status bar.
+function renderChrome(s, connected) {
+  let selected = null;
+  let count = 0;
+  for (const project of Array.isArray(s.projects) ? s.projects : []) {
+    for (const terminal of project.terminals) {
+      count += 1;
+      if (terminal.address === selectedAddress) selected = terminal;
+    }
+  }
+  paneHead.hidden = selected === null;
+  if (selected) {
+    setText(paneTab, selected.label);
+    setText(paneFolder, selected.folder || '');
+  }
+  setText(statusBar, (connected ? 'herdr connected' : 'herdr disconnected') + '  \u00b7  ' + count + ' terminals');
+}
+
 function render(state) {
   const s = state || {};
   lastState = s;
@@ -189,50 +319,8 @@ function render(state) {
     topbar.hidden = false;
     topbar.textContent = 'herdr is not connected: ' + (s.error || '');
   }
-  sidebarList.textContent = '';
-  const projects = Array.isArray(s.projects) ? s.projects : [];
-  for (const project of projects) {
-    const header = document.createElement('div');
-    header.className = 'project';
-    header.textContent = project.name;
-    sidebarList.appendChild(header);
-    for (const terminal of project.terminals) {
-      let className = 'row';
-      if (!connected) className += ' grey';
-      if (terminal.state === 'blocked') className += ' blocked';
-      if (terminal.address === selectedAddress) className += ' selected';
-      const row = document.createElement('div');
-      row.className = className;
-      row.tabIndex = 0;
-      row.setAttribute('role', 'button');
-      row.dataset.address = terminal.address;
-      const head = document.createElement('div');
-      head.className = 'head';
-      const label = document.createElement('span');
-      label.className = 'label';
-      label.textContent = terminal.label;
-      head.appendChild(label);
-      const stateWord = document.createElement('span');
-      stateWord.className = 'state';
-      stateWord.textContent = terminal.state;
-      head.appendChild(stateWord);
-      row.appendChild(head);
-      if (terminal.note) {
-        const note = document.createElement('div');
-        note.className = 'note';
-        note.textContent = terminal.note;
-        row.appendChild(note);
-      }
-      row.addEventListener('click', () => { selectTerminal(terminal.address); });
-      row.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault();
-          selectTerminal(terminal.address);
-        }
-      });
-      sidebarList.appendChild(row);
-    }
-  }
+  renderList(s, connected);
+  renderChrome(s, connected);
   // The 'created' event can arrive after the newTerminal reply; attach needs
   // the address in the terminals Map, so select only once it shows up here.
   if (pendingSelectAddress !== null && stateHasAddress(s, pendingSelectAddress)) {
