@@ -61,6 +61,31 @@ Two roles, five backends, shared tools — here is the whole cast:
 | **The living docs** | `HANDOFF.md` (session baton) · `STATUS.md` (board) · `SPEC.md` (contract) · `STRATEGY.md` (why). `/scaffold` writes them, `/handoff` resumes from them. |
 | **The Stop hook** | `hooks/handoff-guard.sh` — nudges once when code changed but the living docs didn't, and once a day when a project's vault page drifts stale. Fails open. |
 
+## `stunt issue` — a Linear-style tracker from any terminal
+
+A small issue tracker for your projects, reachable from any terminal — no
+worker backend needed. From Git Bash: `stunt issue ...`; from cmd or
+PowerShell: `stunt.cmd issue ...` (the `.cmd` shim only routes `issue`).
+
+```bash
+stunt issue add "Fix login" --priority high
+stunt issue list                  # hides done and cancelled unless --all or --status
+stunt issue show PROJ-1           # STUNTERM_ISSUE=PROJ-1 supplies the ID
+stunt issue review PROJ-1 -m "looks good"
+```
+
+Verbs: `add`, `list`, `show`, `comment`, `review`, `block`, `move`, `assign`,
+`edit`, `delete`. Cards run Backlog → Todo → In progress → In review →
+Done / Cancelled.
+
+Who can do what: an **agent** (`STUNTERM_ISSUE` or `CLAUDECODE` set, or a
+non-interactive stdin) may add, list, show, comment, review and block — its
+`add` always lands in Backlog, and it can never move an issue to Done or
+Cancelled, assign, edit or delete. You are the **owner** — the only one who
+can move, assign, edit or delete — when you type at an interactive prompt
+(`STUNTERM_ACTOR=owner` forces it). This stops accidents; it is not a
+security wall.
+
 ## The pain point
 
 You pay for a Claude subscription. And then you watch Opus burn through your

@@ -5,6 +5,7 @@
 #   stunt exec "<spec>"                 run the worker on a spec
 #   stunt resume <session_id> "<text>"  send review feedback into the same worker session
 #   stunt scout "<brief>"                read-only run (codex: -s read-only; agy: --mode plan + read-command allow-list; other backends refuse)
+#   stunt issue <verb> ...               the stunterm issue tracker; no worker backend needed
 #
 # Both print one normalized JSON line: {"backend", "session_id", "result", "is_error"}
 #
@@ -50,6 +51,8 @@
 set -e
 set -o pipefail
 
+if [ "${1:-}" = "issue" ]; then shift; STUNT_DIR="$(python3 -c 'import os,sys; print(os.path.dirname(os.path.realpath(sys.argv[1])).replace(os.sep, "/"))' "$0")"; exec python3 "$STUNT_DIR/stuntman_issues.py" "$@"; fi
+
 BACKEND="${STUNTMAN_WORKER:-claude}"
 
 case "$BACKEND" in
@@ -62,7 +65,7 @@ esac
 
 # On battery, refuse a worker whose model runs on this computer. Only exit 3 is a refusal.
 if [ "${STUNTMAN_FLOOR_WRAPPED:-}" != "1" ] && [ "${STUNTMAN_GUARDED:-}" != "1" ]; then
-  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]).replace(os.sep, "/"))' "$0")"
   POWER=0
   python3 "${STUNT_PATH%/*}/stuntman_power.py" "$BACKEND" "${1:-}" || POWER=$?
   if [ "$POWER" = 3 ]; then
@@ -75,7 +78,7 @@ AGY_READONLY_SETTINGS='{"permissions":{"allow":["command(cat)","command(head)","
 
 # Keep monitoring outside provider dispatch; it never changes the result JSON.
 if [ "${STUNTMAN_FLOOR_WRAPPED:-}" != "1" ] && { [ "${1:-}" = exec ] || [ "${1:-}" = resume ] || [ "${1:-}" = scout ]; }; then
-  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]).replace(os.sep, "/"))' "$0")"
   FLOOR_RUN="${STUNT_PATH%/*}/stuntman-floor-run"
   if [ -x "$FLOOR_RUN" ]; then
     exec "$FLOOR_RUN" "$STUNT_PATH" "$BACKEND" "$@"
@@ -84,13 +87,13 @@ fi
 
 # Enforce the contract outside provider dispatch: timeout, one JSON line, ledger.
 if [ "${STUNTMAN_GUARDED:-}" != "1" ] && { [ "${1:-}" = exec ] || [ "${1:-}" = resume ] || [ "${1:-}" = scout ]; }; then
-  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]).replace(os.sep, "/"))' "$0")"
   exec python3 "${STUNT_PATH%/*}/stuntman_guard.py" "$STUNT_PATH" "$BACKEND" "$@"
 fi
 
 # The free worker picks its own models; scout falls through to the refusal below.
 if [ "$BACKEND" = "free" ] && { [ "${1:-}" = exec ] || [ "${1:-}" = resume ]; }; then
-  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+  STUNT_PATH="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]).replace(os.sep, "/"))' "$0")"
   exec python3 "${STUNT_PATH%/*}/free-models" "$@"
 fi
 

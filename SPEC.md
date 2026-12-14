@@ -33,8 +33,10 @@ needs intelligence and cheap or automatic mechanisms carry the rest.
   `launch`, `usages`, `floor`), shared `bin/` helpers, both plugin manifests, the optional
   Stop hook, lifecycle recording and the local floor board, the docs + site. `AGENTS.md` is the Codex memory contract; `CLAUDE.md`
   remains the Claude Code contract. The worker backend is independent of the host.
+  Stunterm (the desktop app, Windows and macOS) is in scope; its first piece is
+  the `stunt issue` tracker (2026-12-14).
 - **Out (for now):** hosting the worker proxy itself; non-macOS credential paths
-  beyond the `~/.claude/.credentials.json` fallback; a desktop agent launcher.
+  beyond the `~/.claude/.credentials.json` fallback.
 
 ## Floor experience
 
@@ -95,6 +97,7 @@ judgment + a surgical fix; **pick the cheapest worker that lands _close_**; veri
 
 ## Changelog
 
+- 2026-12-14 — Stunterm issues slice 1: `stunt issue` — a Linear-style tracker (pure move rules, SQLite store, project identity, CLI) routed from `bin/stunt` (before any backend check) and from the new `bin/stunt.cmd`; `install.sh` ships the helpers. Stunterm (desktop app, Windows and macOS) moves into scope; "a desktop agent launcher" leaves *Out (for now)*.
 - 2026-12-11 — `free` worker: rotates free models on OpenCode, Kilo, NVIDIA and OpenRouter through `opencode`, resting a limit until it resets; never selects a paid model; `/free` lists what is free and new.
 - 2026-12-02 — Project memory gains `CAPABILITIES.md` (what exists, one row per capability with proof): scaffold writes a stub and a separate capabilities block in the instruction file, `bin/capcheck` checks it, a SessionStart hook prints it, the Stop guard runs capcheck. Reason: an agent skimmed a 97 KB HANDOFF.md and called built features missing. Version 0.18.0.
 - 2026-11-30 — `bin/stunt` refuses, at the start of a run, a `claude` or `opencode` worker whose model runs on this computer while macOS reports battery power (`bin/stuntman_power.py`; `STUNTMAN_ON_BATTERY=allow` turns it off). Models on another machine are never refused. Released in 0.17.0.

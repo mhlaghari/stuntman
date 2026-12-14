@@ -592,6 +592,8 @@ def _dispatch(args, who):
 
 
 def main(argv):
+    if argv and argv[0] == "issue":
+        argv = argv[1:]
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             try:
