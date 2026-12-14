@@ -77,6 +77,21 @@ class TestIssueStore(unittest.TestCase):
         self.worktree = self.tmp / "worktree"
         self.git("worktree", "add", str(self.worktree), cwd=self.repo)
 
+    def test_submodule_folder_is_its_own_project(self):
+        self.make_repo()
+        origin = self.tmp / "origin"
+        origin.mkdir()
+        self.git("init", cwd=origin)
+        (origin / "a.txt").write_text("a")
+        self.git("add", "a.txt", cwd=origin)
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                 "commit", "-m", "one", cwd=origin)
+        self.git("-c", "protocol.file.allow=always", "submodule", "add",
+                 str(origin), "sub", cwd=self.repo)
+        sub = self.repo / "sub"
+        self.assertTrue((sub / "a.txt").exists())
+        self.assertEqual(project_root(str(sub)), str(sub.resolve()))
+
     def test_subfolder_and_worktree_are_one_project(self):
         self.make_repo()
         a = project_for(self.db, str(self.repo))
