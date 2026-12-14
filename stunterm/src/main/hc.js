@@ -6,6 +6,7 @@ const { join } = require('node:path');
 const { KIND, encode, FrameDecoder } = require('./frames.js');
 
 const MAX_RETRY_MS = 10000;
+const HISTORY_LINES = 5000;
 
 function hcCommand(env, platform) {
   if (env.STUNTERM_FAKE === '1') {
@@ -155,7 +156,8 @@ class HcClient extends EventEmitter {
 
   attach(terminal, cols, rows) {
     // The reply handler registers the Stream and resolves with it.
-    return this.call('terminal.attach', { terminal, cols, rows, observe: false });
+    // history: earlier lines come with the first paint, so the pane can scroll back.
+    return this.call('terminal.attach', { terminal, cols, rows, observe: false, history: HISTORY_LINES });
   }
 
   connected() {
