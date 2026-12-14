@@ -126,6 +126,8 @@ function attachKeyHandler(term) {
 const TERM_THEME = {
   background: '#1E4FB5', foreground: '#F2EBDA', cursor: '#FFD23F', cursorAccent: '#0E0E12',
   selectionBackground: '#FFD23F66', selectionInactiveBackground: '#FFD23F33',
+  scrollbarSliderBackground: '#F2EBDA4D', scrollbarSliderHoverBackground: '#F2EBDA80',
+  scrollbarSliderActiveBackground: '#FFD23F',
   black: '#0B2657', red: '#FFB3A3', green: '#6FE7C4', yellow: '#FFD23F',
   blue: '#A9CBFF', magenta: '#D3C2FF', cyan: '#8FE9F7', white: '#E8DFC6',
   brightBlack: '#9FB4E0', brightRed: '#FFCFC4', brightGreen: '#A3F2DA', brightYellow: '#FFE38A',
@@ -138,9 +140,10 @@ function makePane() {
   host.className = 'term-host';
   main.appendChild(host);
   const options = {
-    fontFamily: 'Consolas, "Courier New", monospace',
-    fontSize: 13,
-    scrollback: 5000,
+    fontFamily: '"Cascadia Mono", Consolas, "Courier New", monospace',
+    fontSize: 14,
+    scrollback: 10000,
+    cursorBlink: true,
     theme: TERM_THEME,
   };
   if (isWindows) options.windowsPty = { backend: 'conpty' };
@@ -152,6 +155,18 @@ function makePane() {
   host.addEventListener('mouseup', () => term.focus());
   fit.fit();
   attachKeyHandler(term);
+  // Right-click as in Windows Terminal: copy a selection, otherwise paste.
+  host.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    if (term.hasSelection()) {
+      window.stunterm.copy(term.getSelection());
+      term.clearSelection();
+      return;
+    }
+    window.stunterm.paste().then((text) => {
+      if (typeof text === 'string' && text !== '' && pane && pane.term === term) term.paste(text);
+    });
+  });
   term.onData((data) => {
     if (paneId !== null) window.stunterm.input(paneId, data);
   });
