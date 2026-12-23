@@ -12,6 +12,7 @@
 //   FAKE_HC_NOISY=1       write 2 MB to stderr before answering hello
 //   FAKE_HC_NOSUB=1       answer events.subscribe with an error
 //   FAKE_HC_REUSE=1       reuse the previous attach channel once it is closed
+//   FAKE_HC_BLOCKED=1     start t1 in blocked (permission) state
 
 const DIE_MS = parseInt(process.env.FAKE_HC_DIE_MS || '0', 10);
 const SPLIT = process.env.FAKE_HC_SPLIT === '1';
@@ -20,6 +21,7 @@ const HANG = process.env.FAKE_HC_HANG || '';
 const NOISY = process.env.FAKE_HC_NOISY === '1';
 const NOSUB = process.env.FAKE_HC_NOSUB === '1';
 const REUSE = process.env.FAKE_HC_REUSE === '1';
+const BLOCKED = process.env.FAKE_HC_BLOCKED === '1';
 
 const HEADER = 9;
 const MAX_PAYLOAD = 16 * 1024 * 1024;
@@ -51,7 +53,7 @@ const terminals = [
     cwd: CWD,
     state: 'running',
     foreground: { pid: 1111, name: 'codex.exe', argv: ['codex.exe'], cwd: CWD },
-    status: { state: 'working', app: 'codex' },
+    status: BLOCKED ? { state: 'blocked', app: 'codex', kind: 'permission' } : { state: 'working', app: 'codex' },
   },
   {
     address: 't2',
@@ -68,6 +70,7 @@ let nextChannel = 1;
 let subChannel = null;
 let reuseChannel = null;
 const attached = new Set();
+const sentLines = new Map();
 
 function notify(method, params, channel) {
   const ch = channel != null ? channel : subChannel;
@@ -182,6 +185,51 @@ function handleRequest(msg) {
     reply(id, {});
     seq += 1;
     notify('event', { seq, type: 'removed', terminal: params.terminal, data: {} });
+    return;
+  }
+  if (method === 'terminal.list') {
+    reply(id, { terminals, hidden_finished: 0, machines: [] });
+    return;
+  }
+  if (method === 'terminal.read') {
+    const term = terminals.find((x) => x.address === params.terminal);
+    if (!term) {
+      replyError(id, 'no such terminal: ' + params.terminal);
+      return;
+    }
+    let lines = ['fake screen ' + term.address, ...(sentLines.get(term.address) || [])];
+    if (Number.isInteger(params.lines) && params.lines > 0) {
+      lines = lines.slice(-params.lines);
+    }
+    reply(id, { text: lines.join('\n'), complete: true, how: 'screen', why: null });
+    return;
+  }
+  if (method === 'terminal.send') {
+    const term = terminals.find((x) => x.address === params.terminal);
+    if (!term) {
+      replyError(id, 'no such terminal: ' + params.terminal);
+      return;
+    }
+    if (term.status && term.status.state === 'blocked' && !params.force) {
+      replyError(id, 'terminal is blocked: ' + term.address);
+      return;
+    }
+    const list = sentLines.get(term.address) || [];
+    list.push(String(params.text || ''));
+    sentLines.set(term.address, list);
+    term.status = { state: 'working', app: (term.status && term.status.app) || 'codex' };
+    reply(id, { started: true, status: 'working', turn: 1, wait: null });
+    seq += 1;
+    notify('event', { seq, type: 'status', terminal: term.address, data: { status: term.status } });
+    return;
+  }
+  if (method === 'terminal.keys') {
+    const term = terminals.find((x) => x.address === params.terminal);
+    if (!term) {
+      replyError(id, 'no such terminal: ' + params.terminal);
+      return;
+    }
+    reply(id, { turn: 1, status: null });
     return;
   }
   replyError(id, 'method not found: ' + method);

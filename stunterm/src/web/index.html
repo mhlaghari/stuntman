@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Callsheet">
+  <meta name="theme-color" content="#FF4D2E">
+  <title>Callsheet</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="cs-top"></header>
+    <main id="cs-main"></main>
+    <footer id="cs-composer" hidden>
+      <form id="cs-send-form" data-action="send">
+        <textarea id="cs-send-input" name="text" rows="1" placeholder="Reply to agent..."></textarea>
+        <button type="submit" class="btn btn-primary" data-action="send-btn">Send</button>
+      </form>
+      <div id="cs-send-ro" class="composer-ro" hidden></div>
+    </footer>
+    <div id="cs-palette" class="palette-backdrop" hidden></div>
+    <nav id="cs-tabbar" class="m-tabbar" aria-label="Mobile tabs" hidden></nav>
+  </div>
+  <script src="markdown-view.js"></script>
+  <script src="view.js"></script>
+  <script src="workflow.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

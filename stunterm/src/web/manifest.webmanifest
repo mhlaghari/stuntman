@@ -1,0 +1,8 @@
+{
+  "name": "Callsheet",
+  "short_name": "Callsheet",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F2EBDA",
+  "theme_color": "#FF4D2E"
+}

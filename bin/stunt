@@ -52,6 +52,7 @@ set -e
 set -o pipefail
 
 if [ "${1:-}" = "issue" ]; then shift; STUNT_DIR="$(python3 -c 'import os,sys; print(os.path.dirname(os.path.realpath(sys.argv[1])).replace(os.sep, "/"))' "$0")"; exec python3 "$STUNT_DIR/stuntman_issues.py" "$@"; fi
+if [ "${1:-}" = "browser" ]; then shift; STUNT_DIR="$(python3 -c 'import os,sys; print(os.path.dirname(os.path.realpath(sys.argv[1])).replace(os.sep, "/"))' "$0")"; exec node "$STUNT_DIR/../stunterm/tools/cs-browser.js" "$@"; fi
 
 BACKEND="${STUNTMAN_WORKER:-claude}"
 

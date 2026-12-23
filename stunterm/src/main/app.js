@@ -1,7 +1,7 @@
 'use strict';
 
 const { app, BrowserWindow, ipcMain, clipboard, dialog, Menu, shell } = require('electron');
-const { execFileSync } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const { writeFileSync, statSync, mkdirSync, watch } = require('node:fs');
 const os = require('node:os');
 const { join } = require('node:path');
@@ -11,6 +11,13 @@ const { menuTemplate } = require('./menu.js');
 const { Panes } = require('./panes.js');
 const { Issues, pythonCommand } = require('./issues.js');
 const { columns } = require('./board-model.js');
+const callsheet = require('./callsheet.js');
+
+// Finder launches don't inherit the user's interactive shell PATH.
+if (app.isPackaged && process.platform === 'darwin') {
+  process.env.PATH = [...new Set([...(process.env.PATH || '').split(':').filter(Boolean),
+    join(os.homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'])].join(':');
+}
 
 const SEND_COALESCE_MS = 100;
 const SMOKE_CAPTURE_MS = 2000;
@@ -18,26 +25,39 @@ const SMOKE_GIVEUP_MS = 20000;
 
 const rootCache = new Map();
 
-function gitCommonDir(folder) {
-  try {
-    const out = execFileSync('git', [
-      '-C', folder, 'rev-parse', '--path-format=absolute', '--git-common-dir',
-    ], { timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-    const text = out.toString('utf8').trim();
-    return text === '' ? null : text;
-  } catch (e) {
-    return null;
-  }
+const resolving = new Map();
+const pendingRoots = [];
+let activeLookups = 0;
+
+function lookupNextRoot() {
+  if (activeLookups >= 3 || !pendingRoots.length) return;
+  const { folder, done } = pendingRoots.shift();
+  activeLookups++;
+  execFile('git', ['-C', folder, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+    { timeout: 5000, windowsHide: true }, (err, stdout) => {
+      activeLookups--;
+      const common = err ? null : stdout.trim();
+      const root = projectRoot(folder, { home: os.homedir(), gitCommonDir: () => common });
+      rootCache.set(folder, root);
+      resolving.delete(folder);
+      done();
+      if (root !== folder) queueSend();
+      lookupNextRoot();
+    });
 }
 
 function rootOf(folder) {
   if (rootCache.has(folder)) return rootCache.get(folder);
-  const result = projectRoot(folder, { home: os.homedir(), gitCommonDir });
-  rootCache.set(folder, result);
-  return result;
+  const provisional = projectRoot(folder, { home: os.homedir() });
+  if (provisional && !resolving.has(folder)) {
+    resolving.set(folder, new Promise(done => pendingRoots.push({ folder, done })));
+    lookupNextRoot();
+  }
+  return provisional;
 }
 
 let win = null;
+let callsheetHandle = null;
 let terminals = new Map();
 let connected = false;
 let lastError = '';
@@ -321,20 +341,28 @@ ipcMain.handle('newTerminal', async () => {
   const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
   if (picked.canceled || !Array.isArray(picked.filePaths) || picked.filePaths.length === 0) return null;
   try {
-    const result = await client.call('terminal.run', runParams(picked.filePaths[0]));
+    const folder = picked.filePaths[0];
+    const result = await client.call('terminal.run', runParams(folder));
     const address = result && typeof result.address === 'string' ? result.address : '';
     if (address === '') return { error: 'terminal.run returned no address' };
+    if (callsheetHandle) callsheetHandle.registerFolder(folder);
     return { address };
   } catch (e) {
     return { error: e && e.message ? e.message : String(e) };
   }
 });
 
+ipcMain.handle('callsheet:pickFolder', async () => {
+  const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  return picked.canceled ? null : picked.filePaths[0] || null;
+});
+
 // ---- issues board --------------------------------------------------------
 
 const issues = new Issues({
   python: pythonCommand(process.env, process.platform),
-  script: join(__dirname, '../../../bin/stuntman_issues.py'),
+  script: app.isPackaged ? join(process.resourcesPath, 'bin', 'stuntman_issues.py')
+    : join(__dirname, '../../../bin/stuntman_issues.py'),
   env: process.env,
 });
 
@@ -439,7 +467,9 @@ function resolveProjectId(projectId) {
 ipcMain.handle('issues:load', async (_event, projectKey) => {
   try {
     const key = typeof projectKey === 'string' ? projectKey.trim() : '';
-    const [list, tracker] = await Promise.all([issues.list(), issues.projects()]);
+    // Terminal rows can render provisionally. The issue picker needs the real repo root.
+    currentState();
+    const [list, tracker] = await Promise.all([issues.list(), issues.projects(), ...resolving.values()]);
     return { ok: true, value: { columns: columns(list, key), projects: mergedProjects(tracker) } };
   } catch (e) {
     return { ok: false, error: e && e.message ? e.message : String(e) };
@@ -581,9 +611,12 @@ ipcMain.on('issues:menu', (_event, payload) => {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1200,
-    height: 760,
+    width: 1440,
+    height: 900,
+    minWidth: 900,
+    minHeight: 560,
     title: 'Stunterm',
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 11, y: 15 } } : {}),
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '..', 'preload.js'),
@@ -610,15 +643,27 @@ if (!gotTheLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     if (smokePath !== '') {
       smokeDeadline = setTimeout(() => app.exit(1), SMOKE_GIVEUP_MS);
     }
     createWindow();
     client.start();
     watchTrackerFolder();
+    const ready = callsheet.boot({ win, ipcMain, packaged: app.isPackaged }).catch(() => null);
+    // Resolve the first render against the pending boot instead of retrying IPC.
+    ipcMain.handle('callsheet:info', async () => {
+      const handle = await ready;
+      return handle && { port: handle.port, url: 'http://127.0.0.1:' + handle.port, token: handle.token };
+    });
+    callsheetHandle = await ready;
   });
 
   app.on('window-all-closed', () => { app.quit(); });
-  app.on('will-quit', () => { client.stop(); });
+  app.on('will-quit', () => {
+    client.stop();
+    if (callsheetHandle && typeof callsheetHandle.close === 'function') {
+      callsheetHandle.close();
+    }
+  });
 }

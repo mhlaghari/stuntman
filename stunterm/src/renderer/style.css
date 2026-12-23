@@ -553,3 +553,125 @@ body {
 }
 
 .panel-btn:hover { background: #FF6B50; }
+
+/* ---- Callsheet cockpit & Split Browser ---- */
+
+#callsheet-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
+#callsheet-pane[hidden] { display: none; }
+
+#callsheet-status {
+  padding: 8px 12px;
+  background: var(--cream);
+  border-bottom: 2px solid var(--ink);
+  color: #B3260E;
+  font-weight: 700;
+}
+
+#callsheet-status[hidden] { display: none; }
+
+#callsheet-pane #app {
+  height: 100%;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+#browser-split {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
+#browser-split[hidden] { display: none; }
+
+#browser-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--cream);
+  border-bottom: 2px solid var(--ink);
+}
+
+.browser-btn {
+  min-height: 34px;
+  padding: 0 10px;
+  background: #FFFBF2;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  box-shadow: 2px 2px 0 0 var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.browser-btn:hover { background: #EAE1C8; }
+
+.browser-btn.recording {
+  background: var(--red);
+  border-color: var(--ink);
+}
+
+#browser-url {
+  flex: 1;
+  min-width: 150px;
+  min-height: 34px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: #FFFBF2;
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  user-select: text;
+}
+
+#browser-errors {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: #FFFBF2;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+#browser-errors.has-errors {
+  background: var(--red);
+}
+
+#browser-picked {
+  padding: 3px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#browser-picked[hidden] { display: none; }
+
+#browser-slot {
+  flex: 1;
+  min-height: 0;
+  background: var(--paper);
+}

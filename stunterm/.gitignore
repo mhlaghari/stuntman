@@ -1,2 +1,4 @@
 node_modules/
 smoke.png
+/release/
+/node_modules

@@ -56,6 +56,7 @@ class Issues {
       env: Object.assign({}, this.env, {
         STUNTERM_ACTOR: 'owner',
         PYTHONIOENCODING: 'utf-8',
+        PYTHONDONTWRITEBYTECODE: '1',
       }),
       cwd: opts.cwd,
       encoding: 'utf8',

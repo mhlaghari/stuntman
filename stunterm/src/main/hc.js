@@ -455,13 +455,17 @@ class HcClient extends EventEmitter {
     }
     if (f.channel === this.subChannel) {
       if (f.kind === KIND.DATA) {
-        let msg = null;
-        try {
-          msg = JSON.parse(f.payload.toString('utf8'));
-        } catch (e) {
-          throw new Error('bad JSON on the subscription channel');
+        // One frame can carry several events, one per line.
+        for (const line of f.payload.toString('utf8').split('\n')) {
+          if (!line.trim()) continue;
+          let msg = null;
+          try {
+            msg = JSON.parse(line);
+          } catch (e) {
+            throw new Error('bad JSON on the subscription channel');
+          }
+          if (msg && typeof msg.method === 'string') this._onNotification(msg);
         }
-        if (msg && typeof msg.method === 'string') this._onNotification(msg);
       }
       return;
     }

@@ -89,7 +89,8 @@ boardMid.append(columnsWrap, panel);
 board.append(boardBar, boardError, boardMid);
 content.append(board);
 
-const railIssues = document.createElement('div');
+const railIssues = document.createElement('button');
+railIssues.type = 'button';
 railIssues.className = 'rail-item';
 railIssues.title = 'Issues';
 railIssues.textContent = '\u25A6';

@@ -6,7 +6,9 @@
   "main": "src/main/app.js",
   "scripts": {
     "test": "node --test test/",
-    "start": "electron ."
+    "start": "electron .",
+    "dist:mac": "node packaging/build.cjs mac",
+    "dist:win": "node packaging/build.cjs win"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",

@@ -218,3 +218,12 @@ test('a failed events.subscribe reports down and reconnects', async (t) => {
   assert.ok(await waitFor(() => downs.length >= 1), 'no down after a subscribe error');
   assert.ok(String(downs[0]).includes('events.subscribe'), 'reason lacks events.subscribe: ' + downs[0]);
 });
+test('one subscription frame can carry several events', () => {
+  const client = new HcClient({ command: { file: 'none', args: [], env: {} } });
+  const seen = [];
+  client.on('event', (e) => seen.push(e.seq));
+  client.subChannel = 5;
+  const line = (seq) => JSON.stringify({ jsonrpc: '2.0', method: 'event', params: { seq, type: 'title', terminal: 't1', data: {} } }) + '\n';
+  client._onStreamFrame({ channel: 5, kind: KIND.DATA, payload: Buffer.from(line(1) + line(2)) });
+  assert.deepEqual(seen, [1, 2]);
+});

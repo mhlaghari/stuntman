@@ -2,16 +2,22 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data:; font-src 'self'">
 <title>Stunterm</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../web/style.css">
 <link rel="stylesheet" href="skin.css">
 <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css">
 </head>
 <body>
 <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
 <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+<script src="../web/markdown-view.js"></script>
+<script src="../web/view.js"></script>
+<script src="../web/workflow.js"></script>
+<script src="../web/api.js"></script>
 <script src="renderer.js"></script>
+<script src="../web/app.js"></script>
 <script src="board.js"></script>
 </body>
 </html>

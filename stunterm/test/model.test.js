@@ -345,3 +345,9 @@ test('labels, pin, kill and rm through the fake core', async (t) => {
   absorb();
   assert.equal(terminals.has('t2'), false);
 });
+test('a question before the first turn counts as blocked', () => {
+  const base = new Map([['t1', record({ status: null })]]);
+  const blocked = { app: 'codex', kind: 'permission', state: 'blocked' };
+  const next = applyEvent(base, { seq: 1, type: 'status', terminal: 't1', data: { records: { 'startup/hooks': blocked }, status: null } });
+  assert.deepEqual(next.get('t1').status, blocked);
+});

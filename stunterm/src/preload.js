@@ -81,4 +81,46 @@ contextBridge.exposeInMainWorld('stunterm', {
   issuesMenu(info) {
     ipcRenderer.send('issues:menu', info);
   },
+  callsheetInfo() {
+    return ipcRenderer.invoke('callsheet:info');
+  },
+  watchCallsheet(callback) {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('callsheet:event', listener);
+    ipcRenderer.invoke('callsheet:watch', true).catch(() => callback({ type: 'resync' }));
+    return () => {
+      ipcRenderer.removeListener('callsheet:event', listener);
+      ipcRenderer.invoke('callsheet:watch', false).catch(() => {});
+    };
+  },
+  callsheetFetch(reqPath, init) {
+    return ipcRenderer.invoke('callsheet:fetch', reqPath, init);
+  },
+  pickFolder() {
+    return ipcRenderer.invoke('callsheet:pickFolder');
+  },
+  openBrowser(url, bounds) {
+    return ipcRenderer.invoke('browser:open', url, bounds);
+  },
+  browserBounds(bounds) {
+    return ipcRenderer.invoke('browser:bounds', bounds);
+  },
+  browserAction(op, arg) {
+    return ipcRenderer.invoke('browser:action', op, arg);
+  },
+  browserGrab() {
+    return ipcRenderer.invoke('browser:grab');
+  },
+  browserShot() {
+    return ipcRenderer.invoke('browser:shot');
+  },
+  browserRecord(action, label) {
+    return ipcRenderer.invoke('browser:record', action, label);
+  },
+  onElementPicked(cb) {
+    ipcRenderer.on('browser:picked', (_event, payload) => cb(payload));
+  },
+  onBrowserState(cb) {
+    ipcRenderer.on('browser:state', (_event, state) => cb(state));
+  },
 });

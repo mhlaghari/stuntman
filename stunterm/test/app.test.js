@@ -65,6 +65,6 @@ test('app.js is sandboxed and index.html has the CSP', () => {
   assert.ok(appSrc.includes('nodeIntegration: false'));
   const html = readFileSync(join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
   assert.ok(html.includes(
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'">'
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; connect-src \'self\' http://127.0.0.1:*; img-src \'self\' data:; font-src \'self\'">'
   ));
 });

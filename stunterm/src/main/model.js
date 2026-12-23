@@ -90,7 +90,8 @@ function applyEvent(terminals, event) {
     record.foreground = null;
     record.status = null;
   } else if (type === 'status') {
-    record.status = payload.status === undefined ? null : copyValue(payload.status);
+    // A question before the first turn, such as Codex's hook review, has no status of its own.
+    record.status = copyValue(payload.status ?? Object.values(payload.records || {}).find((r) => r?.state === 'blocked') ?? null);
   } else if (type === 'turn') {
     if (payload.turn !== undefined) record.turn = payload.turn;
   } else if (type === 'title') {

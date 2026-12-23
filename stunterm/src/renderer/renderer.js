@@ -1,5 +1,7 @@
 'use strict';
 
+window.CS_BOOT_MANUAL = true;
+
 const platform = String(navigator.platform || '');
 const isWindows = platform.startsWith('Win');
 const isMac = platform.startsWith('Mac');
@@ -35,13 +37,68 @@ sidebar.appendChild(sidebarList);
 const main = document.createElement('div');
 main.id = 'main';
 
+function makeSvgIcon(items) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.1');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of items) {
+    const el = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.appendChild(el);
+  }
+  return svg;
+}
+
 const rail = document.createElement('div');
 rail.id = 'rail';
-const railMark = document.createElement('div');
+const railCallsheet = document.createElement('button');
+railCallsheet.type = 'button';
+railCallsheet.className = 'rail-item';
+railCallsheet.dataset.rail = 'callsheet';
+railCallsheet.title = 'Callsheet';
+railCallsheet.setAttribute('aria-label', 'Callsheet');
+railCallsheet.dataset.label = 'Agents';
+railCallsheet.appendChild(makeSvgIcon([
+  ['path', { d: 'M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z' }],
+  ['path', { d: 'M9 10.5h7M9 14h4' }],
+]));
+const railBadge = document.createElement('span');
+railBadge.className = 'rail-badge';
+railBadge.hidden = true;
+railCallsheet.appendChild(railBadge);
+const railMark = document.createElement('button');
+railMark.type = 'button';
 railMark.className = 'rail-item';
+railMark.dataset.rail = 'terminals';
 railMark.title = 'Terminals';
-railMark.textContent = '>_';
-rail.appendChild(railMark);
+railMark.setAttribute('aria-label', 'Terminals');
+railMark.dataset.label = 'Terminals';
+railMark.appendChild(makeSvgIcon([
+  ['rect', { x: '2', y: '4', width: '20', height: '16', rx: '2' }],
+  ['path', { d: 'M6 10l4 3-4 3' }],
+  ['path', { d: 'M12 16h5' }],
+]));
+const railBrowser = document.createElement('button');
+railBrowser.type = 'button';
+railBrowser.className = 'rail-item';
+railBrowser.dataset.rail = 'browser';
+railBrowser.title = 'Split Browser';
+railBrowser.setAttribute('aria-label', 'Split Browser');
+railBrowser.dataset.label = 'Browser';
+railBrowser.appendChild(makeSvgIcon([
+  ['circle', { cx: '12', cy: '12', r: '9' }],
+  ['path', { d: 'M3.6 9h16.8' }],
+  ['path', { d: 'M3.6 15h16.8' }],
+  ['path', { d: 'M12 3a14 14 0 0 1 0 18' }],
+  ['path', { d: 'M12 3a14 14 0 0 0 0 18' }],
+]));
+rail.append(railCallsheet, railMark, railBrowser);
 
 const paneHead = document.createElement('div');
 paneHead.id = 'pane-head';
@@ -61,7 +118,101 @@ placeholder.className = 'placeholder';
 placeholder.textContent = 'Pick a terminal';
 main.appendChild(placeholder);
 
-content.append(rail, sidebar, main);
+const callsheetPane = document.createElement('div');
+callsheetPane.id = 'callsheet-pane';
+callsheetPane.hidden = true;
+const callsheetStatus = document.createElement('div');
+callsheetStatus.id = 'callsheet-status';
+callsheetStatus.hidden = true;
+
+const csAppRoot = document.createElement('div');
+csAppRoot.id = 'app';
+const csTopEl = document.createElement('header');
+csTopEl.id = 'cs-top';
+const csMainEl = document.createElement('main');
+csMainEl.id = 'cs-main';
+const csComposerEl = document.createElement('footer');
+csComposerEl.id = 'cs-composer';
+csComposerEl.hidden = true;
+const csSendForm = document.createElement('form');
+csSendForm.id = 'cs-send-form';
+csSendForm.setAttribute('data-action', 'send');
+const csSendInput = document.createElement('textarea');
+csSendInput.id = 'cs-send-input';
+csSendInput.name = 'text';
+csSendInput.rows = 1;
+csSendInput.placeholder = 'Reply to agent...';
+csSendInput.setAttribute('aria-label', 'Reply');
+const csSendBtn = document.createElement('button');
+csSendBtn.type = 'submit';
+csSendBtn.className = 'btn btn-primary';
+csSendBtn.setAttribute('data-action', 'send-btn');
+csSendBtn.textContent = 'Send';
+csSendForm.append(csSendInput, csSendBtn);
+const csSendRo = document.createElement('div');
+csSendRo.id = 'cs-send-ro';
+csSendRo.className = 'composer-ro';
+csSendRo.hidden = true;
+csComposerEl.append(csSendForm, csSendRo);
+const csPaletteEl = document.createElement('div');
+csPaletteEl.id = 'cs-palette';
+csPaletteEl.className = 'palette-backdrop';
+csPaletteEl.hidden = true;
+const csTabbarEl = document.createElement('nav');
+csTabbarEl.id = 'cs-tabbar';
+csTabbarEl.className = 'm-tabbar';
+csTabbarEl.setAttribute('aria-label', 'Mobile tabs');
+csTabbarEl.hidden = true;
+csAppRoot.append(csTopEl, csMainEl, csComposerEl, csPaletteEl, csTabbarEl);
+callsheetPane.append(callsheetStatus, csAppRoot);
+
+const browserSplit = document.createElement('div');
+browserSplit.id = 'browser-split';
+browserSplit.hidden = true;
+const browserBar = document.createElement('div');
+browserBar.id = 'browser-bar';
+const mkBtn = (label, cls) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls || 'browser-btn';
+  b.textContent = label;
+  return b;
+};
+const browserBackBtn = mkBtn('\u2190');
+browserBackBtn.title = 'Back';
+const browserFwdBtn = mkBtn('\u2192');
+browserFwdBtn.title = 'Forward';
+const browserReloadBtn = mkBtn('\u21BB');
+browserReloadBtn.title = 'Reload';
+const browserUrlInput = document.createElement('input');
+browserUrlInput.id = 'browser-url';
+browserUrlInput.type = 'text';
+browserUrlInput.placeholder = 'Enter URL (e.g. http://127.0.0.1:4600)';
+const browserPickBtn = mkBtn('Pick');
+browserPickBtn.title = 'Pick element';
+const browserShotBtn = mkBtn('Shot');
+browserShotBtn.title = 'Take screenshot';
+const browserRecBtn = mkBtn('Record');
+browserRecBtn.title = 'Record clip';
+const browserDevBtn = mkBtn('DevTools');
+browserDevBtn.title = 'Toggle DevTools';
+const browserErrorsPill = document.createElement('span');
+browserErrorsPill.id = 'browser-errors';
+browserErrorsPill.textContent = '0 errors';
+const browserPickedPill = document.createElement('span');
+browserPickedPill.id = 'browser-picked';
+browserPickedPill.hidden = true;
+browserBar.append(
+  browserBackBtn, browserFwdBtn, browserReloadBtn, browserUrlInput,
+  browserPickBtn, browserShotBtn, browserRecBtn, browserDevBtn,
+  browserErrorsPill, browserPickedPill
+);
+const browserSlot = document.createElement('div');
+browserSlot.id = 'browser-slot';
+browserSplit.append(browserBar, browserSlot);
+
+document.body.classList.toggle('mac', isMac);
+content.append(rail, sidebar, main, callsheetPane, browserSplit);
 document.body.append(topbar, content, statusBar);
 
 let lastState = null;
@@ -440,10 +591,414 @@ function render(state) {
   }
 }
 
-window.addEventListener('resize', () => {
+let callsheetVisible = false;
+let browserVisible = false;
+let browserStarted = false;
+let browserRecording = false;
+let browserLoadError = null;
+let lastBrowserUrl = '';
+let callsheetInfoCache = null;
+let csApp = null;
+let csMountPromise = null;
+
+function getBrowserRect() {
+  const r = browserSlot.getBoundingClientRect();
+  return { x: Math.round(r.left), y: Math.round(r.top), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) };
+}
+
+function syncBrowserBounds() {
+  if (!window.stunterm.browserBounds) return;
+  const boardEl = document.getElementById('board');
+  const boardOpen = Boolean(boardEl && !boardEl.hidden);
+  if (browserVisible && !browserSplit.hidden && !boardOpen && browserStarted && !browserLoadError) {
+    window.stunterm.browserBounds(getBrowserRect()).catch(() => {});
+  } else if (browserStarted) {
+    window.stunterm.browserBounds({ x: 0, y: 0, width: 0, height: 0 }).catch(() => {});
+  }
+}
+
+function collectDetectedPorts() {
+  const ports = new Set();
+  if (csApp && typeof csApp.getState === 'function') {
+    const st = csApp.getState() || {};
+    for (const p of Array.isArray(st.ports) ? st.ports : []) {
+      const n = Number(p);
+      if (Number.isInteger(n) && n > 0 && n <= 65535) ports.add(n);
+    }
+    for (const s of Array.isArray(st.sessions) ? st.sessions : []) {
+      for (const p of Array.isArray(s && s.ports) ? s.ports : []) {
+        const n = Number(p);
+        if (Number.isInteger(n) && n > 0 && n <= 65535) ports.add(n);
+      }
+    }
+  }
+  const csPort = callsheetInfoCache && callsheetInfoCache.port ? Number(callsheetInfoCache.port) : 4600;
+  ports.delete(csPort);
+  return { csPort, devPorts: Array.from(ports).sort((a, b) => a - b) };
+}
+
+function renderBrowserSlot() {
+  browserSlot.textContent = '';
+  if (browserLoadError) {
+    const errUrl = browserLoadError.url || lastBrowserUrl || browserUrlInput.value || 'page';
+    const card = document.createElement('div');
+    card.className = 'browser-card browser-card-error';
+    const title = document.createElement('h3');
+    title.className = 'browser-card-title';
+    title.textContent = 'Could not connect to ' + errUrl;
+    const desc = document.createElement('p');
+    desc.className = 'browser-card-desc';
+    desc.textContent = browserLoadError.description || 'Connection refused or page failed to load.';
+    const actions = document.createElement('div');
+    actions.className = 'browser-card-actions';
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'browser-btn';
+    retryBtn.textContent = 'Retry';
+    retryBtn.addEventListener('click', () => openBrowserUrl(errUrl));
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'browser-btn';
+    resetBtn.textContent = 'Launchpad';
+    resetBtn.addEventListener('click', () => {
+      browserLoadError = null;
+      browserStarted = false;
+      if (window.stunterm.browserAction) window.stunterm.browserAction('close').catch(() => {});
+      renderBrowserSlot();
+    });
+    actions.append(retryBtn, resetBtn);
+    card.append(title, desc, actions);
+    browserSlot.appendChild(card);
+    return;
+  }
+  if (browserStarted) return;
+  const card = document.createElement('div');
+  card.className = 'browser-card';
+  const title = document.createElement('h3');
+  title.className = 'browser-card-title';
+  title.textContent = 'Split Browser';
+  const desc = document.createElement('p');
+  desc.className = 'browser-card-desc';
+  desc.textContent = 'Enter a URL above or click a port pill from any session';
+  const portsWrap = document.createElement('div');
+  portsWrap.className = 'browser-card-ports';
+  const { csPort, devPorts } = collectDetectedPorts();
+  const csBtn = document.createElement('button');
+  csBtn.type = 'button';
+  csBtn.className = 'browser-btn';
+  csBtn.textContent = 'Callsheet (:' + csPort + ')';
+  csBtn.addEventListener('click', () => openBrowserUrl('http://127.0.0.1:' + csPort));
+  portsWrap.appendChild(csBtn);
+  for (const port of devPorts) {
+    const pBtn = document.createElement('button');
+    pBtn.type = 'button';
+    pBtn.className = 'browser-btn';
+    pBtn.textContent = ':' + port;
+    pBtn.addEventListener('click', () => openBrowserUrl('http://127.0.0.1:' + port));
+    portsWrap.appendChild(pBtn);
+  }
+  card.append(title, desc, portsWrap);
+  browserSlot.appendChild(card);
+}
+
+function syncCallsheetChrome() {
+  if (!csApp || typeof csApp.getState !== 'function') return;
+  const st = csApp.getState();
+  const needsCount = st.sessions.filter((s) => s.state === 'needs_you').length;
+  railBadge.hidden = needsCount === 0;
+  setText(railBadge, String(needsCount));
+  if (browserVisible && !browserStarted && !browserLoadError) renderBrowserSlot();
+}
+
+function refitTerminalPane() {
   if (!pane) return;
   pane.fit.fit();
   if (paneId !== null) window.stunterm.resize(paneId, pane.term.cols, pane.term.rows);
+}
+
+async function fetchCallsheetInfoWithRetry(retries = 20, delayMs = 150) {
+  if (callsheetInfoCache && callsheetInfoCache.url) return callsheetInfoCache;
+  if (!window.stunterm || typeof window.stunterm.callsheetInfo !== 'function') return null;
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const info = await window.stunterm.callsheetInfo();
+      if (info) callsheetInfoCache = info;
+      return info;
+    } catch (err) {
+      const msg = String((err && err.message) || err || '');
+      if (i < retries && msg.includes('No handler registered')) {
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+      throw err;
+    }
+  }
+  return null;
+}
+
+function ensureCallsheetMounted(prefetchedInfo) {
+  if (csApp) {
+    callsheetStatus.hidden = true;
+    csAppRoot.hidden = false;
+    csApp.setActive(true);
+    return Promise.resolve(csApp);
+  }
+  if (csMountPromise) return csMountPromise;
+  csMountPromise = (prefetchedInfo ? Promise.resolve(prefetchedInfo) : fetchCallsheetInfoWithRetry(4, 150))
+    .then((info) => {
+      csMountPromise = null;
+      if (!info || !info.url || !window.CSApp || !window.CSApi || !window.CSView) {
+        callsheetStatus.hidden = false;
+        csAppRoot.hidden = true;
+        setText(callsheetStatus, 'Callsheet server unavailable');
+        return null;
+      }
+      callsheetInfoCache = info;
+      callsheetStatus.hidden = true;
+      csAppRoot.hidden = false;
+      let api;
+      if (window.stunterm && typeof window.stunterm.callsheetFetch === 'function') {
+        const fetchFn = async (url, init) => {
+          const raw = String(url || '');
+          const reqPath = raw.startsWith(info.url) ? raw.slice(info.url.length) : raw;
+          const r = await window.stunterm.callsheetFetch(reqPath, {
+            method: init && init.method,
+            body: init && init.body,
+          });
+          return {
+            ok: Boolean(r && r.ok),
+            status: (r && r.status) || 503,
+            async json() { return JSON.parse((r && r.text) || 'null'); },
+            async text() { return (r && r.text) || ''; },
+          };
+        };
+        api = window.CSApi.createApi({
+          fetchFn,
+          base: info.url,
+          token: info.token || '',
+          pollOnly: true,
+        });
+        if (window.stunterm.watchCallsheet) api.subscribe = window.stunterm.watchCallsheet;
+      } else {
+        api = window.CSApi.createApi({
+          fetchFn: window.fetch.bind(window),
+          base: info.url,
+          token: info.token || '',
+          pollOnly: false,
+        });
+      }
+      csApp = window.CSApp.start({
+        onResume(id) {
+          railMark.click();
+          const address = id.split('~').slice(2).join('~');
+          if (lastState && stateHasAddress(lastState, address)) selectTerminal(address);
+          else pendingSelectAddress = address;
+        },
+        onPaint: () => syncCallsheetChrome(),
+        document,
+        windowObj: window,
+        api,
+        view: window.CSView,
+        EventSourceCtor: window.EventSource,
+      });
+      if (callsheetVisible) csApp.refresh();
+      else csApp.setActive(false);
+      syncCallsheetChrome();
+      return csApp;
+    })
+    .catch(() => {
+      csMountPromise = null;
+      callsheetStatus.hidden = false;
+      csAppRoot.hidden = true;
+      setText(callsheetStatus, 'Callsheet server unavailable');
+      return null;
+    });
+  return csMountPromise;
+}
+
+function hideCallsheet() {
+  if (!callsheetVisible) return;
+  callsheetVisible = false;
+  if (csApp) csApp.setActive(false);
+  callsheetPane.hidden = true;
+  railCallsheet.classList.remove('rail-active');
+}
+
+function showCallsheet(prefetchedInfo) {
+  const boardEl = document.getElementById('board');
+  if (boardEl && !boardEl.hidden) railMark.click();
+  if (!callsheetVisible) {
+    callsheetVisible = true;
+    sidebar.style.display = 'none';
+    main.style.display = 'none';
+    browserSplit.hidden = !browserVisible;
+    callsheetPane.hidden = false;
+    railMark.classList.remove('rail-active');
+    railCallsheet.classList.add('rail-active');
+    requestAnimationFrame(syncBrowserBounds);
+  }
+  ensureCallsheetMounted(prefetchedInfo);
+}
+
+function openBrowserUrl(rawUrl) {
+  const u = String(rawUrl || '').trim();
+  if (!u || !window.stunterm.openBrowser) return;
+  const full = /^https?:\/\/|^file:\/\//i.test(u) ? u : 'http://' + u;
+  browserUrlInput.value = full;
+  lastBrowserUrl = full;
+  browserLoadError = null;
+  browserStarted = true;
+  if (!browserVisible) {
+    browserVisible = true;
+    browserSplit.hidden = false;
+    content.classList.add('has-browser');
+    railBrowser.classList.add('rail-active');
+  }
+  renderBrowserSlot();
+  syncBrowserBounds();
+  window.stunterm.openBrowser(full, getBrowserRect()).then((s) => {
+    if (s && s.loadError) {
+      browserLoadError = s.loadError;
+      syncBrowserBounds();
+      renderBrowserSlot();
+    } else {
+      browserLoadError = null;
+      renderBrowserSlot();
+      requestAnimationFrame(syncBrowserBounds);
+    }
+  }).catch((err) => {
+    browserLoadError = { url: full, description: String((err && err.message) || err || 'Connection refused') };
+    syncBrowserBounds();
+    renderBrowserSlot();
+  });
+}
+
+function toggleBrowser() {
+  const boardEl = document.getElementById('board');
+  if (boardEl && !boardEl.hidden) railMark.click();
+  browserVisible = !browserVisible;
+  browserSplit.hidden = !browserVisible;
+  content.classList.toggle('has-browser', browserVisible);
+  railBrowser.classList.toggle('rail-active', browserVisible);
+  renderBrowserSlot();
+  refitTerminalPane();
+  requestAnimationFrame(syncBrowserBounds);
+}
+
+railCallsheet.addEventListener('click', () => showCallsheet());
+railBrowser.addEventListener('click', toggleBrowser);
+rail.addEventListener('click', (ev) => {
+  const item = ev.target && ev.target.closest ? ev.target.closest('.rail-item') : null;
+  if (!item || item === railCallsheet || item === railBrowser) return;
+  hideCallsheet();
+  if (item === railMark) {
+    sidebar.style.display = '';
+    main.style.display = '';
+    browserSplit.hidden = !browserVisible;
+    railMark.classList.add('rail-active');
+    refitTerminalPane();
+    requestAnimationFrame(syncBrowserBounds);
+  } else {
+    browserSplit.hidden = true;
+    syncBrowserBounds();
+  }
+});
+
+browserBackBtn.addEventListener('click', () => window.stunterm.browserAction && window.stunterm.browserAction('back'));
+browserFwdBtn.addEventListener('click', () => window.stunterm.browserAction && window.stunterm.browserAction('forward'));
+browserReloadBtn.addEventListener('click', () => {
+  browserLoadError = null;
+  renderBrowserSlot();
+  syncBrowserBounds();
+  if (window.stunterm.browserAction) window.stunterm.browserAction('reload');
+});
+browserDevBtn.addEventListener('click', () => window.stunterm.browserAction && window.stunterm.browserAction('devtools'));
+browserUrlInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') { ev.preventDefault(); openBrowserUrl(browserUrlInput.value); }
+});
+browserPickBtn.addEventListener('click', () => {
+  if (window.stunterm.browserGrab) window.stunterm.browserGrab().catch(() => {});
+});
+browserShotBtn.addEventListener('click', () => {
+  if (window.stunterm.browserShot) window.stunterm.browserShot().catch(() => {});
+});
+browserRecBtn.addEventListener('click', () => {
+  if (!window.stunterm.browserRecord) return;
+  const next = browserRecording ? 'stop' : 'start';
+  window.stunterm.browserRecord(next).then(() => {
+    browserRecording = !browserRecording;
+    browserRecBtn.textContent = browserRecording ? 'Stop' : 'Record';
+    browserRecBtn.classList.toggle('recording', browserRecording);
+  }).catch(() => {});
+});
+
+if (window.stunterm.onBrowserState) {
+  window.stunterm.onBrowserState((s) => {
+    if (!s) return;
+    if (s.url) lastBrowserUrl = s.url;
+    if (s.url && document.activeElement !== browserUrlInput) browserUrlInput.value = s.url;
+    const count = Number(s.errorCount || 0);
+    setText(browserErrorsPill, count + (count === 1 ? ' error' : ' errors'));
+    browserErrorsPill.classList.toggle('has-errors', count > 0);
+    browserLoadError = s.loadError || null;
+    if (s.open) {
+      browserStarted = true;
+      if (!browserVisible) {
+        const boardEl = document.getElementById('board');
+        if (boardEl && !boardEl.hidden) railMark.click();
+        browserVisible = true;
+        browserSplit.hidden = false;
+        content.classList.add('has-browser');
+        railBrowser.classList.add('rail-active');
+      }
+    } else {
+      browserStarted = false;
+    }
+    renderBrowserSlot();
+    requestAnimationFrame(syncBrowserBounds);
+  });
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const issuesItem = Array.from(rail.querySelectorAll('.rail-item')).find((el) => el.title === 'Issues');
+  if (issuesItem) {
+    issuesItem.textContent = '';
+    issuesItem.dataset.rail = 'issues';
+    issuesItem.dataset.label = 'Issues';
+    issuesItem.setAttribute('aria-label', 'Issues');
+    issuesItem.appendChild(makeSvgIcon([
+      ['rect', { x: '3', y: '4', width: '4.5', height: '14', rx: '1' }],
+      ['rect', { x: '9.75', y: '4', width: '4.5', height: '9', rx: '1' }],
+      ['rect', { x: '16.5', y: '4', width: '4.5', height: '16', rx: '1' }],
+    ]));
+    rail.replaceChildren(railCallsheet, railMark, issuesItem, railBrowser);
+  } else {
+    rail.replaceChildren(railCallsheet, railMark, railBrowser);
+  }
+
+  renderBrowserSlot();
+
+  fetchCallsheetInfoWithRetry(20, 150).then((info) => {
+    if (info && info.url && !info.smoke) {
+      renderBrowserSlot();
+      showCallsheet(info);
+    }
+  }).catch(() => {
+    // Keep Terminals active when Callsheet is unavailable (smoke mode or CALLSHEET=0).
+  });
+});
+
+if (window.stunterm.onElementPicked) {
+  window.stunterm.onElementPicked((payload) => {
+    if (!payload || !payload.summary) return;
+    browserPickedPill.hidden = false;
+    setText(browserPickedPill, payload.summary);
+  });
+}
+
+window.addEventListener('resize', () => {
+  refitTerminalPane();
+  syncBrowserBounds();
 });
 
 window.addEventListener('focus', () => {

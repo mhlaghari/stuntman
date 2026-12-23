@@ -1,5 +1,267 @@
 # HANDOFF
 
+## Callsheet as the only window — 2026-12-23
+
+On `feat/callsheet`, pushed to GitHub on 2026-12-23, not merged. 447 Node
+tests pass. Kept out of the public repo: `opencode.json`, `skin 2.css`,
+`docs/superpowers/research/` and `docs/superpowers/designs/`. `stunterm/README.md` covers use.
+
+- **All agents:** `src/node/adapters/cli.js` finds Codex, LLH and Antigravity
+  terminals and ChatGPT-app Codex threads. `registry.js` `joinAgents` merges
+  each with its terminal.
+- **Questions:** `GET …/screen` and `POST …/key`, with a mark so that a key
+  only goes to the screen the user saw.
+- **Projects:** `src/node/project-home.js`, pins, and automatic registration.
+- **Phone and peers:** `src/node/connect.js` and the Devices dialog.
+  **Boundary changed:** a paired phone may start agents, only in registered
+  project folders (else 403 `unknown_folder`).
+- **Fixed in `src/main/hc.js`:** herdr-core puts several events in one frame.
+  The client dropped the connection each time. `model.js` now reads a question
+  that comes before the first turn (Codex hook review).
+
+Checked live on throwaway sessions: Claude, Codex, LLH and Antigravity start
+in herdr-core; replies reach Codex and LLH in cmux and Codex in herdr-core;
+Codex moves from cmux; a phone-sized browser paired over the Tailscale address
+started Codex, answered its hook question and replied.
+**Not verified:** a real iPhone, a second computer, Windows, keys sent to
+cmux, **Continue in a copy** for Codex, Antigravity past its folder-trust
+question.
+
+Gotchas:
+- LLH started in herdr-core fails with "API key auth failed": the running
+  herdr-core (since 2026-12-14) is in a `Background` session, where the
+  keychain is locked. LLH in cmux works. Restarting herdr-core from a normal
+  terminal should fix it, but ends t1 and t2. Not done.
+- `tailscale serve` also listens on port 4600. To stop the service, use the
+  pid in `~/.stuntman/callsheet/node.json`, never "whatever listens on 4600".
+- Codex outside cmux runs through a shared server and stores its threads as
+  `vscode`, like the ChatGPT app. `originator` in the rollout tells them apart.
+- `codex queue` only stores a message; nothing runs it. So ChatGPT-app threads
+  stay read-only.
+- Listing takes about 1 s on a busy Mac (`ps eww` and `lsof`), every 5 s.
+
+Next: the owner uses it for a day and pairs the iPhone and the PC, then review
+and merge. Later ideas: review with proof, agent race, night shift, project lead.
+
+## Callsheet redesign — 2026-12-22
+
+On `feat/callsheet`, uncommitted. Goal: the standard of T3 Code and Xirp.
+All 437 Node tests pass. `stunterm/README.md` covers use.
+
+- **Conversations:** `src/node/transcript.js` reads the tail of Claude
+  transcripts. Before, 11 of 13 real sessions opened empty. `registry.js`
+  joins the CLI, hook and terminal rows of one process.
+  Sessions with a Remote Control link carry a **Remote** label.
+- **Replies to cmux:** `findPanels()` in `src/node/adapters/cmux.js` maps a
+  Claude process to its cmux panel, and `send` checks it again before pasting.
+  Tested live on a throwaway session. Two known gaps: cmux did not protect a
+  draft typed by script, and a send in the half second while Claude exits
+  can still reach the shell.
+- **Move to Callsheet:** `src/node/move.js` closes an idle Claude process and
+  resumes it in herdr-core. Tested live from cmux; the conversation carried
+  over. The process must be gone before the resume, or two copies would write
+  to one transcript.
+- **Order:** busy projects, then latest turn (`statusUpdatedAt` in Claude's
+  own session file; transcript dates change while a session is idle).
+- **New session:** prompt, agent, folder, optional git worktree
+  (`src/node/repo.js`).
+- **One layout:** projects, conversation, side panel. `app.js` `patch()`
+  updates the page in place, so selection, scroll and opened steps survive.
+- **One skin:** tokens in `src/web/style.css`, light and dark, Geist bundled.
+  `src/renderer/skin.css` only uses those tokens.
+
+Verified on the Mac: reading real sessions, and with simulated agents
+approve, send, start in a worktree, hand off, briefing and browser split.
+The 2026-12-23 entry above lists what is still unverified.
+
+Gotchas:
+- Restart the app and its service (port 4600) to load this code. The
+  installers in `release/` predate it.
+- The page pauses while its window is hidden. For automated screenshots, turn
+  on focus emulation or the pane stays blank.
+- The tests use a small DOM stub that skips `patch()`. Check UI changes in the
+  real window.
+- `src/renderer/skin 2.css` is an iCloud duplicate of the old skin. Unused.
+
+Next: try New session and Continue in a copy on real herdr-core, then review
+and commit.
+
+## Callsheet desktop previews — 2026-12-20
+
+The current Electron app opened on the Mac. See `stunterm/README.md` for
+private DMG and EXE builds. The artifacts are in `stunterm/release/` and
+ignored by Git. Installer work remains uncommitted on `feat/callsheet`.
+All 420 tests passed. The Mac image mounted and verified, and the copied
+app displayed five simulated sessions and opened Briefing. The Windows
+installer and x64 payload passed archive checks. Windows execution, public
+signing and notarization remain outstanding.
+
+Before replacing the desktop framework, measure Antigravity discovery.
+The Mac service's `agy acp` child reached about 880 MiB RSS during a
+session with only Claude rows. Investigate starting it when needed and
+releasing it safely when unused. Keep phone work on the paired web client
+for now. Test reconnect, alerts, approvals and replies on a physical phone.
+
+
+## Callsheet handoffs, briefing and focus — 2026-12-20
+
+On `feat/callsheet`, still uncommitted. See `stunterm/README.md` for use and
+limits. The host prepares a draft on demand. The user reviews it and chooses
+an idle destination in the same folder or launches a new local CLI. The
+original session stays open. Routing reuses the existing quota probe. Briefing
+reads the bounded local activity log and worker ledger on demand. Focus keeps
+urgent requests visible across projects. No dependencies or timers added.
+
+Mac verification with isolated state and simulated providers passed all 419
+Node tests, two loopback nodes, desktop handoff and briefing, and a paired
+390 px web view. The benchmark still issued 20 requests for 20 switches.
+Next verify actual Windows and Mac CLI launches, note access from each CLI
+sandbox, paired connectivity and real CPU usage. No real session, service
+configuration or pairing was changed.
+
+
+## Callsheet performance pass — 2026-12-20
+
+Work remains uncommitted on `feat/callsheet`. From the original stuntman
+checkout run `npm --prefix ../stuntman-callsheet/stunterm start`. Do not
+overwrite the sibling checkout or assume its untracked files exist in Git.
+
+- Desktop receives events through the main process. Hidden dashboards disconnect.
+  Claude, OpenCode, LLH and Antigravity discovery use independent snapshots.
+  Slow Git lookups, quotas, remote sessions and port scans no longer hold up
+  a subscribed local dashboard. Search indexing uses a worker on demand.
+- Compact session queue, real machine names, per-session drafts, immediate live
+  search and Next request. Historical resume uses the original folder and
+  waits for the new terminal. See `stunterm/README.md` for limits.
+- Verified on Mac with fake tools and isolated state. All 410 Node tests passed.
+  A simulated Claude notification appeared in Electron in 164 ms. Search kept
+  focus and per-session drafts survived switches. Over 22 idle seconds with empty
+  Claude and OpenCode CLI fixtures, invocations dropped from 34 to 2 and main
+  panel writes from 6 to 1. The offline benchmark went from 100 to 20 requests
+  for 20 switches. Initial indexing costs more due to worker startup.
+- Actual history metadata resolved folders for 77 unique Codex entries and the 80
+  sampled Claude files. No real conversation was launched. No pairing, hook
+  installation, background service installation or live Windows testing was done.
+- Next check a live Mac/Windows pair, including reconnection and idle CPU over
+  a longer interval. A possible next feature is linking a board issue to each
+  participating session and its last handoff across machines.
+
+## Callsheet v1 built (full scope + Away mode + Browser + cockpit suite) — 2026-12-18
+
+**Worktree `../stuntman-callsheet`, branch `feat/callsheet`. All waves W0–W8 built and verified offline; uncommitted, nothing pushed, `stunterm/package.json` untouched.**
+
+**What was built (100% delegated via `bin/stunt` to Gemini 4 Hydrogen & Carbon; 0 direct code edits by orchestrator):**
+- **Spec & Design:** Repaired `docs/superpowers/specs/callsheet-v1.md` fixing all 12 blockers and 11 majors from `SR1-neon-spec-review.md`; copied approved Arcade Pop + Cream reference `docs/superpowers/designs/callsheet-wireframes.html`.
+- **W0 Foundation:** `stunterm/tools/cs-check.js` (excludes `# SKIP`/`# TODO`, `-uall` porcelain), `stunterm/src/node/store.js` (atomic writes, raw unquoted token files, `audit.jsonl`, Windows `icacls`), `adapter-contract.js` + 5-harness `adapters/fake.js`, `test/fake-hc.js` extensions.
+- **W1–W2 Core & Mesh:** `auth.js` (role bound at `pair/start`, 30-day TTL, 5-try lockout), `server.js` (loopback-only enforcement for `local`/`hook` routes, `Tailscale-User-Login` check, 1 MiB `/v1/hook` limit, SSE socket cleanup), `registry.js` (no `vendor:'shell'`, `\r\n` collapsed on carriers, 15-min stale hide timeout), `projects.js` (`$HOME`/drive-root guard, literal `%20`), `peers.js` (live `peers.json` reload), `config.js` + `main.js` CLI (`serve`, `pair`, `devices`, `revoke`, `peer`, `away`).
+- **W3 All 5 Agents + Away Mode + 3 Carriers:** `adapters/hc.js` (`describe()` `!shell` check, `path.win32`), `hooks/callsheet-hook.js` + `adapters/hooks.js` + `routes/hook.js` (full untruncated `fullCommand` up to 16 KiB, `idle_prompt` excluded, subagent guard, `AskUserQuestion`/`ExitPlanMode` fallthrough, concurrent `requestId` holds with disconnect abort cleanup), `adapters/claude-agents.js` (`claude agents --json`), `adapters/tmux.js`, `adapters/cmux.js`, `adapters/llh.js` (`~/.pi/agent/llh-phone-token` + `127.0.0.1:8787`), `adapters/opencode.js`, `adapters/agy.js` (ACP JSON-RPC).
+- **W4 Cockpit Inspect Engine:** `diff.js` (`unstaged|staged|branch|last-turn`), `markdown.js` (`realpath` guard + `fs.watch` `doc.changed`), `ports.js` (`lsof`/`netstat` child-PID dev ports), `telemetry.js` (`ledger.jsonl` + cached `usages` + battery), `search.js` (read-only Codex/Claude/Vault search + resume argv), `routes/inspect.js`.
+- **W5 Arcade Pop + Cream Web & iPhone 17 PWA:** `stunterm/src/web/{index.html,style.css,manifest.webmanifest,markdown-view.js,api.js,view.js,app.js}` — permanent `#cs-composer` outside `#cs-main` so SSE refreshes never wipe typed replies or dismiss the iOS keyboard, strict CSP, 44px+ touch targets, full command display, Diff/Docs/Preview tabs, `Cmd+K` palette, Telemetry strip.
+- **W6 Unified Stunterm Electron Shell + Built-in Browser:** `stunterm/src/main/{browser-pane.js,capture.js,callsheet.js}` (`WebContentsView` split browser, console/error ring buffer, `snapshot`, `act`, Click-to-Grab `pickElement`, `takeShot` + `ClipRecorder`, system `node` spawn instead of detached `electron.exe`), `routes/browser.js`, `tools/cs-browser.js` + `bin/stunt browser` routing, additive integration in `app.js`/`preload.js`/`renderer.js`/`style.css`.
+- **W7–W8 Tools & E2E:** `tools/cs-wire-hooks.js` (dry-run default, `--apply`, `--remove`, conflict/Codex warnings), `tools/cs-service.js` (`launchctl bootstrap` with `PATH` on macOS, hidden VBS + `schtasks` on Windows), `test/cs-e2e.test.js` + `test/cs-e2e-hook.test.js`.
+
+- **R1–R5 Live Desktop & Visual Repairs (verified by live screenshot capture):** Filtered archived inactive `agy` sessions >6h (504 -> 16 recent), faithfully styled Electron shell + web UI to Arcade Pop + Cream with SVG dark rail, removed broken CSP-blocked `<iframe>` and legacy `[ Pick Element ]` brackets, booted directly into Callsheet with Split Browser Launchpad & `loadError` card, added SSRF-guarded `callsheet:fetch` Electron IPC proxy + `pollOnly` mode (fixing `file://` -> `127.0.0.1:4600` `CROSS_SITE` 403 while keeping `server.js` CSRF strict), hid `Pair` tab when authenticated, compacted multi-line `bin/usages` quotas pill (`deepseek $6.19`), and formatted numeric epoch-ms message timestamps to `HH:MM`.
+
+**Verified (host-run):**
+- `npm --prefix stunterm test`: **397/397 passed** (0 failed, 0 skipped, 0 todo; includes all 61 pre-existing Stunterm tests + 336 new Callsheet tests across 25 `cs-*.test.js` suites).
+- `python3 -m unittest discover -s tests`: **183/183 passed** (`OK (skipped=1)`).
+- Live desktop window (`npm --prefix stunterm start` + `node stunterm/src/node/main.js serve` on `127.0.0.1:4600`) captured and visually verified: Arcade Pop + Cream cockpit, live sessions, Split Browser rendering `http://127.0.0.1:4600/` side-by-side, zero `CROSS_SITE` errors.
+- `bash -n bin/stunt`: exit 0. `stunterm/package.json` unchanged.
+
+**Worker cost (37 `agy` calls: Hydrogen primary + 3 early Carbon units, W0–W8 + R1–R5):**
+- 3,069,545 tokens (2,353,268 in / 716,277 out + 24,585,746 cache read) · `$0` (Antigravity subscription). Note: Gemini 4 Hydrogen passed every assigned unit first try at 5x–10x lower quota burn than Carbon.
+
+**Next steps (owner by hand):**
+1. Review changes in `../stuntman-callsheet` and test locally: `CS_FAKE=1 node stunterm/src/node/main.js serve` (or launch Stunterm via `npm --prefix stunterm start`) and open `http://127.0.0.1:4600`.
+2. Preview hooks safely (dry-run): `node stunterm/tools/cs-wire-hooks.js --vendor claude` and `--vendor codex`; pass `--apply` only when ready.
+3. Expose via Tailscale Serve on Mac & PC: `tailscale serve --bg 4600`, set `allowedHosts` + `tailscaleUser` in `~/.stuntman/callsheet/config.json`, run `node stunterm/src/node/main.js pair` to pair your iPhone 17 (Add to Home Screen), and `pair --peer` / `peer add` to link Mac and office PC.
+4. Run `npm --prefix stunterm test` on the Windows office PC, then commit when ready.
+
+## Callsheet experiment (previous state) — 2026-12-18
+
+**Worktree `../stuntman-callsheet`, branch `feat/callsheet` (cut from
+`feat/stunterm-issues`). Nothing committed, nothing pushed. No build started.**
+
+**Goal (owner).** His own app, not T3 Code. It monitors and replies to all his
+coding-agent sessions (Claude Code, Codex, Antigravity, OpenCode, LLH) on the
+Mac and the office Windows PC, and from his iPhone 17 over Tailscale. It has a
+Projects tab and a "who needs me" view. It grows `stunterm/`. T3 Code, Herdr
+and cmux are examples to learn from. He also named "Orca": not researched, and
+the product is not identified.
+
+**Experiment rule.** Fable writes specs and orchestrates; other models do the
+research, designs and all code. Until 12-18 the workers were free cloud models,
+then local Qwen4. On 12-18 the owner changed it: use Antigravity heavily
+(Gemini weekly quota resets 2026-12-20 06:14 UTC).
+
+**Owner's answers.** Adopt running sessions if possible. Office-PC sessions run
+on the PC and he remote-controls them. Own machines only. Tailscale only.
+
+**Files (all untracked in the worktree).**
+- `docs/superpowers/research/R1..R6.md`, `R4a/b/c.md`: raw research by free
+  models (T3 Code, Herdr, cmux, Claude, OpenAI, agy/OpenCode/LLH, phone, repo).
+- `research-brief.llh.md` (Qwen4 via LLH, the stronger one) and
+  `research-brief.md` (Qwen4 via OpenCode). Fable read only the weaker one.
+- `docs/superpowers/specs/callsheet-v1.md`: Fable's spec, 482 lines, 28 cards
+  in waves W0 to W6. **Not safe to build as written.**
+- `docs/superpowers/research/SR1-neon-spec-review.md`: Neon XHigh's review of
+  the spec. 12 blockers, 11 major, 1 minor; 10 claims checked on the web.
+- `docs/superpowers/research/briefs/`: every brief sent to a worker.
+- `tools/research_check.py`, `tests/test_research_check.py`: 8 tests pass. The
+  checker fits research files, not briefs or reviews.
+- `opencode.json`: local OpenCode-to-Ollama config. Do not commit it.
+
+**What the review found.** Checked by the host against our own files:
+- Spec section A8 rejected T3 Code on wrong facts. `R1.md` says T3 is MIT,
+  supports Tailscale HTTPS beside its relay, and has Pi as a provider (LLH is
+  a Pi shim).
+- LLH has no adapter in the spec; OpenCode and Antigravity are deferred.
+- The server rejects bodies over 64 KiB; the hook script posts up to 1 MiB.
+
+Reported by Neon, not checked by the host: a paired phone or peer token can
+start a shell on either machine; phone approval shows only 200 characters of a
+command; the gate tool counts skipped tests as passed; about nine cards do not
+list the files they need.
+
+**Owner decision 12-18.** We build our own. T3 Code is not adopted.
+
+**Next step (proposed, owner has not approved it yet).** Fable repairs the
+spec from `SR1-neon-spec-review.md` and `research-brief.llh.md`: add adapters
+for LLH, OpenCode and Antigravity (T3 uses ACP; `agy acp` exists), remove the
+remote shell, fix the gate and the cards' `reads:` lists. Neon reviews the
+repaired spec once. Then probes P1, P2, P4 (run P4 from a shell outside cmux),
+a design unit, and the build with Carbon, one worktree per card.
+
+**Still open for the owner.** The "Away" switch (phone approves permission
+prompts). Whether v1 ships without push. Card W5.5 writes hooks into
+`~/.claude/settings.json` and Codex `hooks.json`: needs his approval before
+anything runs it. Whether the office PC allows Tailscale and an always-on Node
+process. Which product "Orca" is.
+
+**Measured (all $0 beyond subscriptions).**
+- Cloud free models: about 2M input and 250k output tokens in 3 hours. One
+  OpenCode free model gives about 1M tokens a day. Pinning one model: a wave
+  in 5 minutes against 25 or more, but it uses the model up.
+- Local Qwen4, same brief task: OpenCode 697 s, LLH 73 s. The first LLH run
+  stalled for 20 minutes; cause not proven.
+- Antigravity Neon XHigh spec review: 556 s, 263k tokens plus 1.65M cache
+  read, about 2% of the Gemini week and 6% of the five-hour window.
+- Antigravity Opus 5.5 High: one failed 72k-token turn took 7% of the
+  Claude-and-GPT week and 13% of its five-hour window. Use it rarely.
+- `agy usage` prints both quota pools. `bin/usages` shows agy as n/a.
+
+**Gotchas.**
+- Headless `agy --mode plan`: a piped or compound shell command is denied,
+  and the run ends with status SUCCESS and an empty response. Check
+  `denied_actions` in the JSON. Tell the model to use its file-read tool and
+  single plain commands. Web search works.
+- Free cloud models stop on a web-search permission prompt; the worker rotates.
+- The vault lookup was done by the host. Do not send vault notes to free
+  models.
+- Ollama has a new tag `qwen4-64k` (remove with `ollama rm qwen4-64k`).
+- Stunterm was started in real mode from the main checkout this session.
+- This file is 93 KB, far over the 8 KB rule. Not trimmed here.
+
 ## Stunterm issues: board file, handoffs, agent pickup — 2026-12-14
 
 **Branch `feat/stunterm-issues`, working tree, uncommitted.** Plan:
