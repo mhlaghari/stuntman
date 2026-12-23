@@ -42,6 +42,18 @@ When an agent in herdr-core or cmux waits at a question, its terminal screen
 appears with buttons for the choices and keys. A key is sent only if the
 screen is still the one you saw.
 
+### All projects
+
+**All projects** lists every project an agent worked in, in this order: needs
+you, your turn, working now, this week, earlier. Each row says what the project
+is, how the last conversation ended and the next step. The rows are saved in
+`~/.stuntman/callsheet/projects.json`, so they stay when an agent deletes its
+old conversations. Text shown there can also be read on a paired phone.
+
+The first scan goes back 30 days. In `~/.stuntman/callsheet/config.json`,
+`projectsSince` sets another date, and `projectNotes` names a folder of
+`<project>.md` files whose `description:` line replaces the README text.
+
 ### Project page
 
 Click a project name. The page shows the next step from the project's own

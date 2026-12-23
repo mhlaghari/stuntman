@@ -264,8 +264,22 @@ test('15. renderPalette, renderTabbar, and Projects tab render expected actions 
     sessions: [{ id: 's1', node: 'mac', cwd: '/work/app/src', state: 'working' }],
   });
   assert.match(projHtml, /badge-mac">mac<.*badge-pc">pc</);
-  assert.ok(projHtml.includes('1 live'));
   assertSafeAttrs(projHtml);
+
+  const now = 1_700_000_000_000;
+  const card = (at, extra) => ({ about: 'A <b>tool</b>', last: { vendor: 'codex', at, asked: 'fix it', answer: 'Fixed.' }, next: 'Ship it', at, ...extra });
+  const list = renderMain({ tab: 'projects', now, seen: {},
+    projects: [
+      { key: 'old', name: 'Old', node: 'mac', root: '/w/old', card: card(now - 20 * 86400000) },
+      { key: 'busy', name: 'Busy', node: 'mac', root: '/w/busy', card: card(now) },
+      { key: 'asks', name: 'Asks', node: 'mac', root: '/w/asks', card: card(now - 5) },
+      { key: 'w', name: 'Holder', node: 'mac', root: '/w', card: card(now, { holds: true }) },
+    ],
+    sessions: [{ id: 'a', node: 'mac', cwd: '/w/busy', state: 'working', updatedAt: now }, { id: 'b', node: 'mac', cwd: '/w/asks', state: 'needs_you', updatedAt: now }] });
+  assert.deepEqual([...list.matchAll(/<h3>([^<]+)<|<strong>([^<]+)</g)].map((m) => m[1] || m[2]),
+    ['Needs you (1)', 'Asks', 'Working now (1)', 'Busy', 'Earlier (1)', 'Old']);
+  assert.ok(list.includes('A &lt;b&gt;tool&lt;/b&gt;') && list.includes('Fixed.') && list.includes('Ship it'));
+  assertSafeAttrs(list);
 });
 
 test('16. renderMain renders filter pills, nodeFilter, relative ages, and chat bubbles safely', () => {

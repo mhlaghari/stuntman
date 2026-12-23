@@ -28,25 +28,28 @@ function nextStep(text) {
   return '';
 }
 
+// The next step from the newest hand-over note that names one.
+async function readNext(root) {
+  for (const label of NOTES.slice(0, 2)) {
+    const file = path.join(root, label);
+    const text = nextStep(await fs.readFile(file, 'utf8').catch(() => ''));
+    if (text) return { text, from: label, updatedAt: Math.round((await fs.stat(file)).mtimeMs) };
+  }
+  return null;
+}
+
 async function projectHome(root, { issues = new Issues({ script: path.join(__dirname, '../../../bin/stuntman_issues.py'), env: process.env }) } = {}) {
   const ask = (...args) => git(['--no-optional-locks', '-C', root, ...args]).catch(() => null);
-  const [branch, status, commit, files, open, boards] = await Promise.all([
+  const [branch, status, commit, files, open, boards, next] = await Promise.all([
     ask('rev-parse', '--abbrev-ref', 'HEAD'),
     ask('status', '--porcelain'),
     ask('log', '-1', '--format=%ct %s'),
     fs.readdir(root).catch(() => []),
     issues.list().catch(() => []),
     issues.projects().catch(() => []),
+    readNext(root),
   ]);
   const notes = NOTES.filter((n) => files.includes(n)).map((label) => ({ label, path: path.join(root, label) }));
-  let next = null;
-  for (const note of notes.slice(0, 2)) {
-    const text = await fs.readFile(note.path, 'utf8').catch(() => '');
-    const step = nextStep(text);
-    if (!step) continue;
-    next = { text: step, from: note.label, updatedAt: Math.round((await fs.stat(note.path)).mtimeMs) };
-    break;
-  }
   const board = boards.find((p) => path.resolve(String(p.root)) === path.resolve(root))?.key;
   return {
     git: branch === null ? null : {
@@ -61,4 +64,4 @@ async function projectHome(root, { issues = new Issues({ script: path.join(__dir
   };
 }
 
-module.exports = { projectHome, nextStep };
+module.exports = { projectHome, nextStep, readNext };

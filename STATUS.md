@@ -7,6 +7,7 @@ every session._
 
 | Area | Status |
 | --- | --- |
+| Callsheet: all projects page (2026-12-23) | **Pushed on `feat/callsheet`, not merged; running on the Mac.** Every project an agent worked in since 2026-12-14: what it is, last result, next step, and who waits for the owner. Saved, so it outlives deleted conversations. 449 tests pass. |
 | Callsheet as the only window (2026-12-23) | **Pushed on `feat/callsheet`, not merged; running on the Mac.** Lists and answers Claude Code, Codex, LLH and Antigravity terminals, plus ChatGPT-app Codex threads (read-only). Project page with next step and pins, Your turn list, Devices dialog for phone and other computers. 447 tests pass; start, answer and reply checked live, also from a phone-sized browser over Tailscale. Installers rebuilt. Not verified: real iPhone, Windows PC. Known problem: LLH started in the current herdr-core cannot read its keychain key. |
 | Callsheet redesign (2026-12-22) | **Built in `../stuntman-callsheet`, uncommitted.** Claude conversations readable, one row per process, New session with optional git worktree, side panel for changes and docs, one skin with dark mode. Replies reach herdr-core and cmux sessions, and an idle Claude session can move into herdr-core. 437 tests pass; checked in the real window with real sessions (read only) and simulated agents. |
 | Callsheet installers (2026-12-20) | Private Apple Silicon DMG and Windows x64 EXE in `../stuntman-callsheet/stunterm/release/`. Mac preview verified with simulated sessions. Windows runtime test and release signing outstanding. |

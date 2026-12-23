@@ -16,6 +16,7 @@ const routes = [
     role: 'device',
     async handler(req) {
       const { ctx, query } = req;
+      if (query?.fresh) await ctx.catalog?.refresh();
       const payload = {
         node: ctx.node,
         projects: ctx.projects.list(),

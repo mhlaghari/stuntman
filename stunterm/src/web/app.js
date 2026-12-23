@@ -290,6 +290,15 @@
       return panel?.launch(root || selectedSession()?.root || selectedSession()?.cwd, { node: node || undefined });
     }
 
+    // `fresh` also reads the notes and conversations on disk again.
+    async function loadProjects(fresh) {
+      const owner = state.me;
+      const r = await api.projects('all', fresh);
+      if (state.me !== owner) return;
+      state.projects = asArr(r, 'projects');
+      paint();
+    }
+
     async function openProject(key, node) {
       state.project = { key, node };
       state.home = null;
@@ -312,6 +321,7 @@
         chat && loadMessages().catch(err => { state.error = errCode(err); }),
         chat && loadScreen().catch(() => { state.screen = null; }),
         panelKind && loadPanel(panelKind),
+        state.tab === 'projects' && loadProjects(true).catch(err => { state.error = errCode(err); }),
       ]);
       paint();
     }
@@ -361,11 +371,7 @@
         if (Date.now() - lastExtras >= 60000) {
           lastExtras = Date.now();
           const owner = state.me;
-          api.projects('all').then(r => {
-            if (state.me !== owner) return;
-            state.projects = asArr(r, 'projects');
-            paint();
-          }).catch(() => { lastExtras = 0; });
+          loadProjects().catch(() => { lastExtras = 0; });
           api.telemetry?.('all').then(r => {
             if (state.me !== owner) return;
             state.telemetry = r?.telemetry ?? r;

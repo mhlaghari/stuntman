@@ -167,7 +167,7 @@
       startSession: (body) => req('POST', '/v1/sessions', body),
       away: (node) => req('GET', '/v1/away' + (node ? qs({ node }) : '')),
       setAway: (on, node) => req('PUT', '/v1/away', { on, ...(node ? { node } : {}) }),
-      projects: (scope = 'all') => req('GET', '/v1/projects' + qs({ scope })),
+      projects: (scope = 'all', fresh) => req('GET', '/v1/projects' + qs({ scope, fresh: fresh ? 1 : undefined })),
       addProject: (path, node) => req('POST', '/v1/projects', { path, ...(node ? { node } : {}) }),
       diff: ({ session, project, source = 'unstaged', node } = {}) => req('GET', '/v1/diff' + qs({ session, project, source, node })),
       docs: ({ session, project, file, node } = {}) => req('GET', '/v1/docs' + qs({ session, project, file, node })),

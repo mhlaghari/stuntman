@@ -14,6 +14,7 @@ const { loadConfig } = require('./config');
 const { createAuth } = require('./auth');
 const { createRegistry } = require('./registry');
 const { createProjects } = require('./projects');
+const { createCatalog } = require('./catalog');
 const { createPeers } = require('./peers');
 const { createServer } = require('./server');
 const { createRepoInfo } = require('./repo');
@@ -87,6 +88,7 @@ function buildNode({ env = process.env, home = os.homedir(), platform = process.
 
   const registry = createRegistry({ node: config.name, adapters: adapterList, bus });
   const projects = createProjects({ store, node: config.name, bus, platform, rootOf: createRootOf(home) });
+  const catalog = createCatalog({ projects, home, since: config.projectsSince, notesDir: config.projectNotes });
   const peers = createPeers({ store, node: config.name, bus });
 
   const repo = createRepoInfo({ changed: () => bus.emit('event', { type: 'repo.changed' }) });
@@ -112,7 +114,7 @@ function buildNode({ env = process.env, home = os.homedir(), platform = process.
   }
 
   const ctx = {
-    node: config.name, config, store, auth, registry, projects, workflow, repo,
+    node: config.name, config, store, auth, registry, projects, catalog, workflow, repo,
     adapters: adaptersMap, peers, ports, telemetry, search, diff, markdown, bus,
   };
   const server = createServer({

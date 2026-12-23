@@ -146,6 +146,22 @@ function createProjects({
     return project;
   }
 
+  const folders = new Map(); // folder -> project root
+  function ensure(folder) {
+    const known = folders.has(folder) && readList().find((p) => p.root === folders.get(folder));
+    const project = known || add(folder);
+    folders.set(folder, project.root);
+    return project;
+  }
+
+  function setCard(key, card) {
+    const items = readList();
+    const project = items.find((p) => p.key === key);
+    if (!project || JSON.stringify(project.card) === JSON.stringify(card)) return;
+    project.card = card;
+    writeList(items);
+  }
+
   // Each folder counts once per run.
   const seen = new Set();
   function ensureFromSessions(sessions) {
@@ -166,6 +182,8 @@ function createProjects({
     list,
     remove,
     pin,
+    ensure,
+    setCard,
     ensureFromSessions,
   };
 }

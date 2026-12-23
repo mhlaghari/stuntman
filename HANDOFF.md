@@ -1,5 +1,20 @@
 # HANDOFF
 
+## All projects page — 2026-12-23
+
+On `feat/callsheet`, pushed, not merged. 449 Node tests pass.
+`src/node/catalog.js` scans Claude, Codex and LLH history for project folders
+and saves a `card` on each entry of `projects.json`: `about`, `last` (asked,
+answer), `next`, `at`, and `holds` for a folder that only contains other
+projects (hidden). It runs when the page opens (`GET /v1/projects?fresh=1`, at
+most once a minute). `renderProjects` in `view.js` shows it.
+
+- Antigravity-only projects are found only while a session is live.
+- Git state is not on the list, only on the project page: `git` took minutes
+  across all folders here.
+- The owner wants projects since Stunterm began (2026-12-14), not older ones:
+  `projectsSince` is set in the local config.
+
 ## Callsheet as the only window — 2026-12-23
 
 On `feat/callsheet`, pushed to GitHub on 2026-12-23, not merged. 447 Node

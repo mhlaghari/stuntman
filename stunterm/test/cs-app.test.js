@@ -312,7 +312,7 @@ test('12. filter-node updates state.nodeFilter and tabs switch', async () => {
   assert.ok(!dom.mainEl.innerHTML.includes('data-action="select-session" data-id="mac~claude~s1"'));
 
   await dom.appEl.dispatch('click', { target: dom.actionTarget({ 'data-action': 'tab', 'data-val': 'projects' }) });
-  assert.ok(dom.mainEl.innerHTML.includes('class="proj-grid"'));
+  assert.ok(dom.mainEl.innerHTML.includes('class="projects"'));
   app.destroy();
 });
 

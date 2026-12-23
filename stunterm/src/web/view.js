@@ -452,7 +452,8 @@
     return `<aside class="d-sidebar"><div class="d-side-head">` +
       (st.wide ? '<strong class="wordmark">CALLSHEET</strong>' : '') +
       (local ? `<button type="button" class="btn btn-primary new-session" data-action="new-session" title="${esc(st.mod || '⌘')}N">New session</button>` : '') +
-      (st.wide ? `<button type="button" class="side-search" data-action="palette-open"><span>Search</span><kbd>${esc(st.shortcut || '⌘K')}</kbd></button>` : '') +
+      (st.wide ? `<button type="button" class="side-search" data-action="palette-open"><span>Search</span><kbd>${esc(st.shortcut || '⌘K')}</kbd></button>` +
+        `<button type="button" class="side-projects${st.tab === 'projects' ? ' active' : ''}" data-action="tab" data-val="projects"><span>All projects</span><small>${(st.projects || []).filter((p) => !p.card?.holds).length || ''}</small></button>` : '') +
       (st.focus ? `<button type="button" class="focus-exit" data-action="focus" title="Show all sessions">Only ${esc(st.focus.name)} <span>Show all</span></button>` : '') +
       `<div class="filter-pills" ${names.size < 2 ? 'hidden' : ''} role="group" aria-label="Filter by machine">${pills}</div></div>` +
       `<div class="d-side-list">${urgent}${waiting}${projects}${all.length || st.loaded === false ? '' : '<div class="empty">No agents running.</div>'}</div></aside>`;
@@ -543,21 +544,32 @@
       `<div class="d-main-scroll">${imgHtml}${errs.length ? `<section class="card"><h3>Console errors (${errs.length})</h3>${errList}</section>` : ''}</div></section>`;
   }
 
+  // Every project an agent worked in, the ones that wait for you first.
   function renderProjects(st) {
-    const merged = mergeProjects(st.projects);
     const sessions = Array.isArray(st.sessions) ? st.sessions : [];
-    const cards = merged.map((proj) => {
-      const live = sessions.filter((s) => {
-        const m = matchProject({ ...s, cwd: s.root || s.cwd }, st.projects);
-        return m && (String(m.key || '').toLowerCase() === String(proj.key || '').toLowerCase() || String(m.name || '').toLowerCase() === proj.name.toLowerCase());
-      });
-      const urgent = live.filter((s) => s.state === 'needs_you').length;
-      const statusBadge = urgent ? `<span class="badge badge-red">${urgent} needs you</span>` : (live.some((s) => s.state === 'working') ? '<span class="badge badge-mint">working</span>' : '');
-      const places = proj.places.map((pl) => `<div class="proj-place">${nodeBadge(pl.node)}<code>${esc(pl.root)}</code></div>`).join('');
-      const own = (st.projects || []).find((p) => p.key === proj.key);
-      return `<article class="proj-card"><div class="proj-card-head">${own ? projectButton(own, 'proj-card-name') : `<span class="proj-card-name">${esc(proj.name)}</span>`}${statusBadge}</div>${places}<div class="proj-foot">${esc(live.length)} live</div></article>`;
+    const now = st.now ?? Date.now();
+    const turn = new Set(yourTurn(sessions, st.seen, now).map((s) => s.id));
+    const many = new Set((st.projects || []).map((p) => p?.node)).size > 1;
+    const DAY = 24 * 3600000;
+    const items = (st.projects || []).filter((p) => p && !p.card?.holds).map((p) => {
+      const live = sessions.filter((s) => { const q = projectOf(s, st.projects); return q.key === p.key && q.node === p.node; });
+      const at = Math.max(p.card?.at || p.lastOpenedAt || 0, ...live.map((s) => Number(s.updatedAt) || 0));
+      const rank = live.some((s) => s.state === 'needs_you') ? 0 : live.some((s) => turn.has(s.id)) ? 1 : live.some((s) => s.state === 'working') ? 2 : now - at < 7 * DAY ? 3 : 4;
+      return { p, at, rank };
+    }).sort((a, b) => a.rank - b.rank || b.at - a.at || a.p.name.localeCompare(b.p.name));
+    const line = (label, text) => (text ? `<span class="proj-line"><b>${label}</b><span>${esc(text)}</span></span>` : '');
+    const row = ({ p, at }) => {
+      const c = p.card || {};
+      return `<button type="button" class="proj-row" data-key="${esc(p.node)}-${esc(p.key)}" data-action="open-project" data-id="${esc(p.key)}" data-node="${esc(p.node)}">` +
+        `<span class="proj-row-head"><strong>${esc(p.name)}</strong>${p.pinned ? '<span class="pinned" title="Pinned">●</span>' : ''}${c.last ? vendorTag(c.last.vendor) : ''}${many ? nodeBadge(p.node) : ''}<small>${at ? `${esc(formatAge(at, '', now))} ago` : ''}</small></span>` +
+        `<span class="proj-about">${esc(c.about || 'No description in this folder yet.')}</span>` +
+        line('Last', c.last?.answer || c.last?.asked) + line('Next', c.next) + '</button>';
+    };
+    const groups = ['Needs you', 'Your turn', 'Working now', 'This week', 'Earlier'].map((title, rank) => {
+      const rows = items.filter((i) => i.rank === rank);
+      return rows.length ? `<section class="proj-group" data-key="g${rank}"><h3>${title} (${rows.length})</h3>${rows.map(row).join('')}</section>` : '';
     }).join('');
-    return `<section class="d-main"><div class="d-main-head"><div class="d-main-title">Projects</div></div><div class="d-main-scroll"><div class="proj-grid">${cards || '<div class="empty">Projects appear here once you start a session in them.</div>'}</div></div></section>`;
+    return `<section class="d-main" data-key="projects"><div class="d-main-head"><div class="d-main-title">Projects</div></div><div class="d-main-scroll"><div class="projects">${groups || '<div class="empty">Projects appear here once an agent works in them.</div>'}</div></div></section>`;
   }
 
   // Where a project stands: the next step from its notes, then what is still open.
@@ -569,6 +581,9 @@
     const here = canStart(st.me) && !st.nodes?.some((n) => n.name === p.node && n.ok === false);
     const item = (attrs, title, hint) => `<button type="button" class="home-row" ${attrs}><span>${title}</span><small>${esc(hint || '')}</small></button>`;
     const section = (title, body) => (body ? `<section class="home-part"><h3>${title}</h3>${body}</section>` : '');
+    const c = p.card || {};
+    const story = section('What it is', c.about ? `<p>${esc(c.about)}</p>` : '') +
+      section('Last time', c.last && (c.last.asked || c.last.answer) ? `${c.last.asked ? `<p class="home-asked">You asked: ${esc(c.last.asked)}</p>` : ''}${c.last.answer ? `<p>${esc(c.last.answer)}</p>` : ''}<p><small>${esc(VENDORS[vendorKey(c.last.vendor)] || c.last.vendor)}, ${esc(formatAge(c.last.at, '', st.now))} ago</small></p>` : '');
     const parts = !h ? (st.panelError ? `<div class="empty">${esc(errorText(st.panelError))}</div>` : '<div class="empty">Reading the project…</div>') :
       section('Next step', h.next ? `<div class="home-next md-doc">${mdLib ? mdLib.renderMarkdown(h.next.text) : esc(h.next.text)}</div><div class="home-foot"><small>From ${esc(h.next.from)}, changed ${esc(formatAge(h.next.updatedAt, '', st.now))} ago</small>${here ? '<button type="button" class="btn btn-sm" data-action="start-next">Start an agent on this</button>' : ''}</div>` : '') +
       section('Agents', live.map((s) => item(`data-action="select-session" data-id="${esc(s.id)}"`, `<i class="s-dot ${stateClass(s)}"></i>${esc(s.title || 'Session')}`, `${VENDORS[vendorKey(s.vendor)] || s.vendor} · ${STATE_LABEL[s.state] || s.state}`)).join('')) +
@@ -585,7 +600,7 @@
       `<div class="d-main-title"><span class="d-name">${esc(p.name)}</span></div><div class="d-main-path" title="${esc(p.root)}"><span>${esc(p.root)}</span>${machineNames(st).size > 1 ? nodeBadge(p.node) : ''}</div></div>` +
       `<div class="d-main-actions"><button type="button" class="btn btn-sm${p.pinned ? ' active' : ''}" data-action="pin" aria-pressed="${Boolean(p.pinned)}">${p.pinned ? 'Pinned' : 'Pin'}</button>` +
       (here ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-session" data-id="${esc(p.root)}" data-node="${esc(p.node)}">New session</button>` : '') +
-      `</div></div><div class="d-main-scroll"><div class="home">${parts}</div></div></section>`;
+      `</div></div><div class="d-main-scroll"><div class="home">${story}${parts}</div></div></section>`;
   }
 
   function renderMain(state) {
@@ -597,7 +612,7 @@
         `<div class="pair-field"><label for="pair-name">Device name</label><input id="pair-name" name="name" type="text" value="${esc(st.deviceName || '')}" required></div>` +
         `<button type="submit" class="btn btn-primary">Pair</button></form></div></section>`;
     }
-    if (tab === 'projects') return renderProjects(st);
+    if (tab === 'projects') return (st.wide ? renderQueue(st) : '') + renderProjects(st);
     if (tab === 'diff') return renderDiff(st);
     if (tab === 'docs') return renderDocs(st);
     if (tab === 'preview') return renderPreview(st);

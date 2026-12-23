@@ -70,6 +70,8 @@ function loadConfig({ store, env = process.env, hostname = os.hostname() } = {})
   const tailscaleUser = e.CS_TAILSCALE_USER || file.tailscaleUser || '';
   const allowDeviceAway = e.CS_ALLOW_DEVICE_AWAY === '1' || Boolean(file.allowDeviceAway);
   const vaultDir = e.CS_VAULT_DIR || file.vaultDir || '';
+  const projectNotes = e.CS_PROJECT_NOTES || file.projectNotes || ''; // folder with one <project>.md each
+  const projectsSince = Date.parse(e.CS_PROJECTS_SINCE || file.projectsSince || '') || undefined;
   const fileLaunch = file.launch && typeof file.launch === 'object' && !Array.isArray(file.launch)
     ? file.launch
     : {};
@@ -83,6 +85,8 @@ function loadConfig({ store, env = process.env, hostname = os.hostname() } = {})
     tailscaleUser,
     allowDeviceAway,
     vaultDir,
+    projectNotes,
+    projectsSince,
     launch,
   };
 }
